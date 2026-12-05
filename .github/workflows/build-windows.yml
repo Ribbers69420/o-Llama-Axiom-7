@@ -20,11 +20,21 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
-          cache: 'npm'
+          node-version: '22'
+
+      - name: Cache npm and Electron downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/AppData/Local/npm-cache
+            ~/AppData/Local/electron/Cache
+            ~/AppData/Local/electron-builder/Cache
+          key: ${{ runner.os }}-axiom7-deps-${{ hashFiles('package.json', 'bun.lock', 'package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-axiom7-deps-
 
       - name: Install Rust wasm32 target
         uses: dtolnay/rust-toolchain@stable
@@ -32,7 +42,13 @@ jobs:
           targets: wasm32-unknown-unknown
 
       - name: Install dependencies
-        run: npm ci
+        shell: pwsh
+        run: |
+          if (Test-Path "package-lock.json") {
+            npm ci --no-audit --no-fund
+          } else {
+            npm install --no-audit --no-fund
+          }
 
       - name: Run unit, crypto, protocol, and UQCF tests
         run: npm test
@@ -53,13 +69,16 @@ jobs:
       - name: Run automated Windows --smoke-test harness
         shell: pwsh
         run: |
-          $exe = "dist\win-unpacked\AXIOM-7 Guardian of Truth.exe"
+          $exe = Join-Path (Get-Location) "dist\win-unpacked\AXIOM-7 Guardian of Truth.exe"
           if (-not (Test-Path $exe)) {
             throw "Expected unpacked executable not found at $exe"
           }
-          & $exe --smoke-test=dist/smoke-report.json
-          if ($LASTEXITCODE -ne 0) {
-            throw "AXIOM-7 smoke test exited with code $LASTEXITCODE"
+          $proc = Start-Process -FilePath $exe -ArgumentList "--smoke-test=dist/smoke-report.json" -Wait -PassThru
+          if ($proc.ExitCode -ne 0) {
+            throw "AXIOM-7 smoke test exited with code $($proc.ExitCode)"
+          }
+          if (-not (Test-Path "dist/smoke-report.json")) {
+            throw "Smoke test exited 0 but did not write dist/smoke-report.json"
           }
           $report = Get-Content dist/smoke-report.json -Raw | ConvertFrom-Json
           Write-Host "Smoke test status: $($report.status) | Cold boot: $($report.coldBootMs) ms | WASM ABI: $($report.checks.wasmAbi)"
