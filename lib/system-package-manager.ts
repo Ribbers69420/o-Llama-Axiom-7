@@ -154,7 +154,7 @@ export function getSystemProgramsRegistry(
     },
     {
       id: 'SYS-05',
-      programName: 'three_webgl2_ step24.drv',
+      programName: 'three_webgl2_step24.drv',
       subsystemTitleDa: 'Three.js WebGL2 3D Motor & 24fps Stepped Pose-Driver',
       subsystemTitleEn: 'Three.js WebGL2 3D Engine & 24fps Stepped Pose Driver',
       installedVersion: '0.186.1-stable',

@@ -193,6 +193,7 @@ test('Offline Relational SQL Engine executes SELECT, WHERE, GROUP BY, SHOW TABLE
 import {
   computeCrc32,
   decodeHamming74Nibble,
+  deleteEccSaveSlot,
   encodeHamming74Nibble,
   encodePayloadWithEcc,
   formatCrc32Hex,
@@ -202,6 +203,7 @@ import {
   runEccScanAndRepair,
   SAMPLE_DATASET_PRESETS,
   saveDataToEccSlot,
+  transmitInternalDataPacket,
   verifyAndCorrectEccFrame,
 } from './ecc-storage-vault.ts';
 
@@ -445,8 +447,10 @@ import {
   normalizeNFKC,
   QTF_BURRITOS,
   ERRATA_REGISTER,
+  computeSha256Hex,
   computeUltraTacoCII,
   computeBrierScore,
+  verdictToBrierSample,
   classifyEpistemicRegister,
   buildUafExportPackage,
   UAF_NON_CLAIMS,
@@ -603,3 +607,94 @@ test('Windows 11 Integration Superpowers: axiom://app Protocol, JumpList Tasks, 
     assert.ok(task.protocolUri.startsWith('axiom://app/'));
   }
 });
+
+test('Regression: FIPS 180-4 SHA-256 produces exact NIST test vectors and 64-char hex UAF digests', () => {
+  // Official NIST FIPS 180-4 test vectors
+  assert.equal(
+    computeSha256Hex(''),
+    'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
+  );
+  assert.equal(
+    computeSha256Hex('abc'),
+    'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
+  );
+  assert.equal(
+    computeSha256Hex('abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq'),
+    '248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1'
+  );
+
+  const pkg = buildUafExportPackage('full_codex');
+  assert.match(pkg.contentHashSha256, /^[0-9a-f]{64}$/);
+});
+
+test('Regression: verdictToBrierSample calibrates TRUE, FALSE, and UNVERIFIED verdicts accurately without inversion', () => {
+  const sTrue = verdictToBrierSample('TRUE', 98);
+  assert.ok(sTrue);
+  assert.equal(sTrue.outcome, 1);
+  assert.ok(Math.abs(sTrue.forecast - 0.98) < 1e-6);
+
+  // High confidence in a FALSE verdict means P(claim is true) = 1 - 0.96 = 0.04, outcome = 0
+  const sFalse = verdictToBrierSample('FALSE', 96);
+  assert.ok(sFalse);
+  assert.equal(sFalse.outcome, 0);
+  assert.ok(Math.abs(sFalse.forecast - 0.04) < 1e-6);
+
+  // UNVERIFIED claims have no binary ground truth outcome -> excluded from Brier sample array
+  assert.equal(verdictToBrierSample('UNVERIFIED', 50), null);
+
+  const score = computeBrierScore([sTrue, sFalse]);
+  assert.ok(score.brierScore < 0.01);
+  assert.equal(score.calibrationTier, 'EXCELLENT');
+});
+
+test('Regression: computeUltraTacoCII sanitizes negative, NaN, and all-zero distribution inputs safely', () => {
+  const withInvalid = computeUltraTacoCII([-0.5, Number.NaN, 0.8], [0.2, 0.3, -1]);
+  assert.equal(Number.isFinite(withInvalid.jsd), true);
+  assert.equal(Number.isFinite(withInvalid.cii), true);
+  assert.ok(withInvalid.cii >= 0 && withInvalid.cii <= 1);
+
+  const allZeros = computeUltraTacoCII([0, 0], [0, 0]);
+  assert.equal(Number.isFinite(allZeros.cii), true);
+  assert.equal(allZeros.cii, 1);
+});
+
+test('Regression: ECC bus packet IDs and save slot IDs stay globally unique past 24 packets and middle-slot deletion', () => {
+  const seenPacketIds = new Set<string>();
+  for (let i = 0; i < 30; i++) {
+    const pkt = transmitInternalDataPacket({
+      channel: 'TELEMETRY_SYNC',
+      sourceModule: 'TEST',
+      destinationModule: 'VAULT',
+      chapterId: 'Chapter 1',
+      truthScore: 1200 + i,
+      payload: `{"seq":${i}}`,
+    });
+    assert.equal(seenPacketIds.has(pkt.packetId), false, `Duplicate packetId ${pkt.packetId}`);
+    seenPacketIds.add(pkt.packetId);
+  }
+
+  const slotA = saveDataToEccSlot({ label: 'Slot A', category: 'CUSTOM_DATASET', payload: '{"a":1}' });
+  const slotB = saveDataToEccSlot({ label: 'Slot B', category: 'CUSTOM_DATASET', payload: '{"b":2}' });
+  deleteEccSaveSlot(slotA.slotId);
+  const slotC = saveDataToEccSlot({ label: 'Slot C', category: 'CUSTOM_DATASET', payload: '{"c":3}' });
+  assert.notEqual(slotC.slotId, slotB.slotId);
+  const allIds = getEccBackupVaultSlots().map((s) => s.slotId);
+  assert.equal(new Set(allIds).size, allIds.length);
+  deleteEccSaveSlot(slotB.slotId);
+  deleteEccSaveSlot(slotC.slotId);
+});
+
+test('Regression: Offline SQL LIKE operator escapes regex metacharacters cleanly', () => {
+  // Dot and parentheses in LIKE pattern must be treated literally, not as regex wildcards/groups
+  const resParens = executeOfflineSqlQuery(
+    "SELECT * FROM truth_claims WHERE statement LIKE '%(99.7%'"
+  );
+  assert.equal(resParens.error, undefined);
+
+  const resLiteralDot = executeOfflineSqlQuery(
+    "SELECT * FROM telemetry_logs WHERE chapter_id LIKE 'Chapter 1'"
+  );
+  assert.equal(resLiteralDot.error, undefined);
+  assert.ok(resLiteralDot.rows.every((r) => r.chapter_id === 'Chapter 1'));
+});
+

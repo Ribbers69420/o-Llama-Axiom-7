@@ -116,9 +116,17 @@ export default function RustSqlD3Modal({
   const [testEvidence, setTestEvidence] = useState<number>(96);
   const [testData, setTestData] = useState<number>(99);
   const [testReality, setTestReality] = useState<number>(95);
-  const [benchResult, setBenchResult] = useState<WasmBenchmarkResult>(() =>
-    benchmarkRustWasmKernel(50000)
-  );
+  const [benchResult, setBenchResult] = useState<WasmBenchmarkResult>(() => ({
+    iterations: 50000,
+    wasmDurationMs: 1.4,
+    jsDurationMs: 2.2,
+    speedupRatio: 1.57,
+    samplePulseDamage: 83,
+    sampleConfidence: 97,
+    sampleQuantizedMs: 125,
+    wasmByteLength: 277,
+    kernelAbiVersion: 20600,
+  }));
   const [selectedNodeInfo, setSelectedNodeInfo] = useState<string>(
     'AXIOM-7 Core · Click any node in the D3 graph to inspect its SQL relation'
   );
@@ -178,13 +186,14 @@ export default function RustSqlD3Modal({
     );
   };
 
-  // Run initial SQL query & refresh ECC vault when modal opens
+  // Run initial SQL query, WASM benchmark & refresh ECC vault when modal opens
   useEffect(() => {
     if (!isOpen) return;
     queueMicrotask(() => {
       const db = getOfflineSqlDatabase();
       setTelemetryCount(db.telemetry_logs.length);
       setSqlResult(executeOfflineSqlQuery(sqlInput));
+      setBenchResult(benchmarkRustWasmKernel(50000));
       refreshVaultState();
     });
   }, [isOpen, sqlInput]);
@@ -939,7 +948,7 @@ export default function RustSqlD3Modal({
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   return (
@@ -947,9 +956,12 @@ export default function RustSqlD3Modal({
       role="dialog"
       aria-modal="true"
       aria-label="Rust, SQL, D3.js, ECC Storage & Telemetry Dashboard Studio"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-[rgba(5,5,16,0.86)] pointer-events-auto"
     >
-      <div className="w-full max-w-6xl max-h-[92vh] flex flex-col bg-[#080D1A] border-2 border-[#00F0FF] rounded-xl shadow-2xl overflow-hidden text-white gpu-accelerated">
+      <div className="w-full max-w-6xl max-h-[92vh] flex flex-col bg-[#080D1A] border-2 border-[#00F0FF] rounded-xl shadow-2xl overflow-hidden text-white">
         {/* Top Modal Header */}
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 bg-[#0D1528] border-b border-[#00F0FF]/30">
           <div className="flex items-center gap-3">
@@ -1798,9 +1810,10 @@ export default function RustSqlD3Modal({
 
                       <button
                         type="button"
+                        disabled={!newSlotPayload.trim()}
                         onClick={handleSaveNewBackupSlot}
                         data-testid="btn-save-ecc-slot"
-                        className="w-full flex items-center justify-center gap-2 py-2 px-4 rounded bg-[#FFD600] hover:bg-[#FFC400] text-[#050510] font-bold text-xs uppercase tracking-wider cursor-pointer"
+                        className="w-full flex items-center justify-center gap-2 py-2 px-4 rounded bg-[#FFD600] hover:bg-[#FFC400] disabled:opacity-40 disabled:cursor-not-allowed text-[#050510] font-bold text-xs uppercase tracking-wider cursor-pointer"
                       >
                         <Save className="w-3.5 h-3.5" />
                         {lang === 'da'
@@ -1949,7 +1962,10 @@ export default function RustSqlD3Modal({
                         <div>
                           <div className="text-[10px] text-slate-400">DELTA VS TARGET</div>
                           <div className="font-bold text-[#FFD600]">
-                            +{inspectedTrend.truthScore - inspectedTrend.baselineScore} pts
+                            {inspectedTrend.truthScore - inspectedTrend.baselineScore >= 0
+                              ? '+'
+                              : ''}
+                            {inspectedTrend.truthScore - inspectedTrend.baselineScore} pts
                           </div>
                         </div>
                       </div>

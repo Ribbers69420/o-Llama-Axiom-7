@@ -181,10 +181,6 @@ export default function AxiomThreeCanvas({
     const container = mountRef.current;
     if (!container) return;
 
-    const isHeadless =
-      typeof navigator !== 'undefined' &&
-      (navigator.webdriver || /HeadlessChrome/i.test(navigator.userAgent));
-
     const width = container.clientWidth || window.innerWidth || 1280;
     const height = container.clientHeight || window.innerHeight || 720;
 
@@ -192,12 +188,12 @@ export default function AxiomThreeCanvas({
     // so Three.js never throws "Error creating WebGL context" if the browser blocked WebGL.
     const glCanvas = document.createElement('canvas');
     let glContext: WebGLRenderingContext | WebGL2RenderingContext | null = null;
-    let isSoftwareGl = isHeadless;
+    let isSoftwareGl = false;
     try {
       const attrs: WebGLContextAttributes = {
-        antialias: !isHeadless,
+        antialias: true,
         powerPreference: 'high-performance',
-        preserveDrawingBuffer: false,
+        preserveDrawingBuffer: true,
       };
       glContext =
         (glCanvas.getContext('webgl2', attrs) as WebGL2RenderingContext | null) ||
@@ -471,6 +467,25 @@ export default function AxiomThreeCanvas({
               targetPurges: chSpec.targetPurges,
               pillarsUnlocked: fbState.pillarsUnlocked,
               nearbyTomeClaimIndex: 0,
+              playerX: fbState.playerX,
+              playerZ: fbState.playerZ,
+              playerAngle: fbState.playerRotY,
+              isDashing: false,
+              dashCooldownTimer: 0,
+              tomes: fbState.tomes.map((t, idx) => ({
+                id: `fb-tome-${idx}`,
+                x: t.x,
+                z: t.z,
+                collected: t.collected,
+                pillar: t.pillar,
+              })),
+              enemies: fbState.enemies.map((e, idx) => ({
+                id: `fb-enemy-${idx}`,
+                x: e.x,
+                z: e.z,
+                hp: e.alive ? e.hp : 0,
+                archetype: 'swarmer' as const,
+              })),
             });
             soundSynth.playTruthVerified(true);
             p.onChapterComplete();
@@ -489,6 +504,25 @@ export default function AxiomThreeCanvas({
               targetPurges: chSpec.targetPurges,
               pillarsUnlocked: fbState.pillarsUnlocked,
               nearbyTomeClaimIndex: 0,
+              playerX: fbState.playerX,
+              playerZ: fbState.playerZ,
+              playerAngle: fbState.playerRotY,
+              isDashing: false,
+              dashCooldownTimer: 0,
+              tomes: fbState.tomes.map((t, idx) => ({
+                id: `fb-tome-${idx}`,
+                x: t.x,
+                z: t.z,
+                collected: t.collected,
+                pillar: t.pillar,
+              })),
+              enemies: fbState.enemies.map((e, idx) => ({
+                id: `fb-enemy-${idx}`,
+                x: e.x,
+                z: e.z,
+                hp: e.alive ? e.hp : 0,
+                archetype: 'swarmer' as const,
+              })),
             });
           }
         }
@@ -703,10 +737,12 @@ export default function AxiomThreeCanvas({
     scene.background = new THREE.Color('#D4845A');
     scene.fog = new THREE.FogExp2('#C47040', 0.018);
 
-    // Studio PBR environment reflection via RoomEnvironment + PMREMGenerator
-    const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
-    pmremGenerator.dispose();
+    // Studio PBR environment reflection via RoomEnvironment + PMREMGenerator (skip on software WebGL to avoid ~2s CPU cubemap stall)
+    if (!isSoftwareGl) {
+      const pmremGenerator = new THREE.PMREMGenerator(renderer);
+      scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+      pmremGenerator.dispose();
+    }
 
     const camera = new THREE.PerspectiveCamera(48, width / height, 0.1, 220);
     camera.position.set(0, 8.5, 13.5);
@@ -724,7 +760,7 @@ export default function AxiomThreeCanvas({
     }
 
     // 3-Point Studio Rig with Warm Key + Cool Hemisphere Fill
-    const hemiLight = new THREE.HemisphereLight('#FFD6A0', '#6B4423', 0.85);
+    const hemiLight = new THREE.HemisphereLight('#FFD6A0', '#6B4423', isSoftwareGl ? 1.25 : 0.85);
     hemiLight.position.set(0, 25, 0);
     scene.add(hemiLight);
 
@@ -1088,8 +1124,8 @@ export default function AxiomThreeCanvas({
     const mainChassisGeo = new THREE.BoxGeometry(1.48, 0.96, 1.08);
     const mainChassisMesh = new THREE.Mesh(mainChassisGeo, chassisSteelMat);
     mainChassisMesh.position.set(0, 0.88, 0);
-    mainChassisMesh.castShadow = !isHeadless;
-    mainChassisMesh.receiveShadow = !isHeadless;
+    mainChassisMesh.castShadow = !isSoftwareGl;
+    mainChassisMesh.receiveShadow = !isSoftwareGl;
     axiomBodyPivot.add(mainChassisMesh);
 
     // Part 2: Left Chest — Signature Yellow Cross (+) Button + Horizontal Slot Underneath
@@ -1228,7 +1264,7 @@ export default function AxiomThreeCanvas({
 
     const headHousingGeo = new THREE.BoxGeometry(1.94, 1.28, 1.06);
     const headHousingMesh = new THREE.Mesh(headHousingGeo, bezelSteelMat);
-    headHousingMesh.castShadow = !isHeadless;
+    headHousingMesh.castShadow = !isSoftwareGl;
     headGroup.add(headHousingMesh);
 
     // Top Silver Specular Rim on Head
@@ -1305,12 +1341,12 @@ export default function AxiomThreeCanvas({
     const treadBodyGeo = new THREE.BoxGeometry(0.54, 0.56, 1.58);
     const leftTread = new THREE.Mesh(treadBodyGeo, treadPlateMat);
     leftTread.position.set(-0.62, 0.3, 0);
-    leftTread.castShadow = !isHeadless;
+    leftTread.castShadow = !isSoftwareGl;
     treadsGroup.add(leftTread);
 
     const rightTread = new THREE.Mesh(treadBodyGeo, treadPlateMat);
     rightTread.position.set(0.62, 0.3, 0);
-    rightTread.castShadow = !isHeadless;
+    rightTread.castShadow = !isSoftwareGl;
     treadsGroup.add(rightTread);
 
     // Central Dark Undercarriage Block between treads
@@ -1438,7 +1474,7 @@ export default function AxiomThreeCanvas({
     });
     const floorMesh = new THREE.Mesh(floorGeo, floorMat);
     floorMesh.position.y = -0.6;
-    floorMesh.receiveShadow = !isHeadless;
+    floorMesh.receiveShadow = !isSoftwareGl;
     scene.add(floorMesh);
 
     // Outer Arena Perimeter Rim
@@ -1857,8 +1893,8 @@ export default function AxiomThreeCanvas({
     // Player & Simulation Mutable State
     const simState = {
       playerX: 0,
-      playerZ: 3.5, // Spawn on open path facing camera in 3/4 view
-      playerRotY: -0.22,
+      playerZ: 3.5, // Spawn on open path facing North toward arena center & tomes
+      playerRotY: Math.PI,
       vx: 0,
       vz: 0,
       hp: 5,
@@ -1892,6 +1928,19 @@ export default function AxiomThreeCanvas({
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
       const code = e.code;
+      if (
+        propsRef.current.status === 'playing' &&
+        !propsRef.current.terminalOpen &&
+        !propsRef.current.codexOpen &&
+        (code === 'Space' ||
+          code === 'ArrowUp' ||
+          code === 'ArrowDown' ||
+          code === 'ArrowLeft' ||
+          code === 'ArrowRight')
+      ) {
+        e.preventDefault();
+      }
+
       if (!keysHeld.has(code)) {
         keysJustPressed.add(code);
       }
@@ -1911,11 +1960,60 @@ export default function AxiomThreeCanvas({
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', clearInputs);
 
-    // Pre-load Chapter 0
+    // Pre-load Chapter 0 & emit initial radar snapshot
     loadChapterScene(propsRef.current.chapterIndex);
     externalCommandRef.current.lastChapterIndex = propsRef.current.chapterIndex;
     externalCommandRef.current.lastResetCount = propsRef.current.sessionResetCount;
-    renderer.compile(scene, camera);
+    const initSpec = CHAPTER_SCENES[propsRef.current.chapterIndex] || CHAPTER_SCENES[0];
+    propsRef.current.onUpdateSnapshot({
+      hp: simState.hp,
+      maxHp: simState.maxHp,
+      score: simState.score,
+      tomesCollected: 0,
+      targetTomes: initSpec.targetTomes,
+      purgesCount: 0,
+      targetPurges: initSpec.targetPurges,
+      pillarsUnlocked: [],
+      nearbyTomeClaimIndex: null,
+      playerX: simState.playerX,
+      playerZ: simState.playerZ,
+      playerAngle: simState.playerRotY,
+      isDashing: false,
+      dashCooldownTimer: 0,
+      tomes: activeTomes.map((t) => ({
+        id: t.id,
+        x: t.x,
+        z: t.z,
+        collected: t.collected,
+        pillar: t.pillar,
+      })),
+      enemies: activeEnemies.map((e) => ({
+        id: e.data.id,
+        x: e.data.x,
+        z: e.data.z,
+        hp: e.data.hp,
+        archetype: e.data.archetype,
+      })),
+    });
+
+    if (!isSoftwareGl) {
+      renderer.compile(scene, camera);
+    }
+
+    // Paint initial frame synchronously so Title Screen & Gameplay are visible immediately with zero black flash
+    drawAxiomScreen(propsRef.current.expression, propsRef.current.chassis, 0, 0);
+    if (propsRef.current.status === 'title') {
+      axiomRoot.position.set(2.2, 0, 1.5);
+      axiomRoot.rotation.y = -0.35;
+      camera.position.set(0.2, 2.85, 7.6);
+      camera.lookAt(0.6, 1.65, 0.5);
+    } else {
+      axiomRoot.position.set(simState.playerX, 0, simState.playerZ);
+      axiomRoot.rotation.y = simState.playerRotY;
+      camera.position.set(simState.playerX * 0.72, 10.2, simState.playerZ * 0.72 + 11.8);
+      camera.lookAt(simState.playerX * 0.85, 1.2, simState.playerZ * 0.85 - 1.2);
+    }
+    renderer.render(scene, camera);
 
     const handleResize = () => {
       if (!container) return;
@@ -1924,6 +2022,7 @@ export default function AxiomThreeCanvas({
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      renderer.render(scene, camera);
     };
     window.addEventListener('resize', handleResize);
 
@@ -2054,11 +2153,21 @@ export default function AxiomThreeCanvas({
     function afterDraw(cb: () => void) {
       if (isDisposed || !renderer) return;
       const gl = renderer.getContext() as WebGL2RenderingContext;
+      if (typeof gl.isContextLost === 'function' && gl.isContextLost()) return;
       if (typeof gl.fenceSync === 'function') {
         const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
         gl.flush();
         const poll = () => {
-          if (isDisposed) return;
+          if (isDisposed || (typeof gl.isContextLost === 'function' && gl.isContextLost())) {
+            if (sync) {
+              try {
+                gl.deleteSync(sync);
+              } catch {
+                // ignore
+              }
+            }
+            return;
+          }
           const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
           if (state === gl.UNSIGNALED) {
             softwareTimerId = window.setTimeout(poll, 5);
@@ -2088,14 +2197,32 @@ export default function AxiomThreeCanvas({
         externalCommandRef.current.lastChapterIndex !== currentProps.chapterIndex ||
         externalCommandRef.current.lastResetCount !== currentProps.sessionResetCount
       ) {
+        const isSameChapterRestart =
+          externalCommandRef.current.lastChapterIndex === currentProps.chapterIndex;
         externalCommandRef.current.lastChapterIndex = currentProps.chapterIndex;
         externalCommandRef.current.lastResetCount = currentProps.sessionResetCount;
+
+        // Clear any stray projectiles and active wave rings from prior chapter/attempt
+        projectilePool.forEach((orb) => {
+          orb.active = false;
+          orb.reflected = false;
+          orb.mesh.visible = false;
+        });
+        simState.pulseWaveProgress = 0;
+        pulseWaveMat.opacity = 0;
+
+        if (isSameChapterRestart && simState.hp <= 0) {
+          simState.score = 0;
+        }
         simState.playerX = 0;
         simState.playerZ = 3.5;
-        simState.playerRotY = -0.22;
+        simState.playerRotY = Math.PI; // Face North toward arena center & tomes
         simState.vx = 0;
         simState.vz = 0;
-        simState.hp = 5;
+        simState.hp = simState.maxHp;
+        simState.invulnTimer = 0;
+        simState.pulseCooldownTimer = 0;
+        simState.dashCooldownTimer = 0;
         simState.tomesCollected = 0;
         simState.purgesCount = 0;
         simState.pillarsUnlocked = [];
@@ -2112,6 +2239,25 @@ export default function AxiomThreeCanvas({
           targetPurges: cSpec.targetPurges,
           pillarsUnlocked: [],
           nearbyTomeClaimIndex: null,
+          playerX: simState.playerX,
+          playerZ: simState.playerZ,
+          playerAngle: simState.playerRotY,
+          isDashing: false,
+          dashCooldownTimer: 0,
+          tomes: activeTomes.map((t) => ({
+            id: t.id,
+            x: t.x,
+            z: t.z,
+            collected: t.collected,
+            pillar: t.pillar,
+          })),
+          enemies: activeEnemies.map((e) => ({
+            id: e.data.id,
+            x: e.data.x,
+            z: e.data.z,
+            hp: e.data.hp,
+            archetype: e.data.archetype,
+          })),
         });
       }
 
@@ -2138,6 +2284,37 @@ export default function AxiomThreeCanvas({
         simState.score += 250;
         simState.hp = Math.min(simState.maxHp, simState.hp + 1);
         spawnParticleBurst(simState.playerX, 2.2, simState.playerZ, '#00C853', 24);
+        const cSpec = CHAPTER_SCENES[currentProps.chapterIndex] || CHAPTER_SCENES[0];
+        currentProps.onUpdateSnapshot({
+          hp: simState.hp,
+          maxHp: simState.maxHp,
+          score: simState.score,
+          tomesCollected: simState.tomesCollected,
+          targetTomes: cSpec.targetTomes,
+          purgesCount: simState.purgesCount,
+          targetPurges: cSpec.targetPurges,
+          pillarsUnlocked: simState.pillarsUnlocked,
+          nearbyTomeClaimIndex: null,
+          playerX: simState.playerX,
+          playerZ: simState.playerZ,
+          playerAngle: simState.playerRotY,
+          isDashing: simState.dashCooldownTimer > 0.6,
+          dashCooldownTimer: simState.dashCooldownTimer,
+          tomes: activeTomes.map((t) => ({
+            id: t.id,
+            x: t.x,
+            z: t.z,
+            collected: t.collected,
+            pillar: t.pillar,
+          })),
+          enemies: activeEnemies.map((e) => ({
+            id: e.data.id,
+            x: e.data.x,
+            z: e.data.z,
+            hp: e.data.hp,
+            archetype: e.data.archetype,
+          })),
+        });
       }
 
       if (simState.celebrationTimer > 0) {
@@ -2257,6 +2434,11 @@ export default function AxiomThreeCanvas({
 
         keysJustPressed.clear();
         renderer.render(scene, camera);
+        if (isSoftwareGl) {
+          afterDraw(animate);
+        } else {
+          animFrameId = requestAnimationFrame(animate);
+        }
         return;
       }
 
@@ -2264,6 +2446,10 @@ export default function AxiomThreeCanvas({
         currentProps.status !== 'playing' ||
         currentProps.terminalOpen ||
         currentProps.codexOpen;
+
+      if (isSimPaused) {
+        keysHeld.clear();
+      }
 
       if (!isSimPaused) {
         // Tick Hitstop (rendering & camera shake continue, physics pause during hitstop)
@@ -2683,7 +2869,13 @@ export default function AxiomThreeCanvas({
       window.removeEventListener('blur', clearInputs);
       window.removeEventListener('resize', handleResize);
       try {
+        delete (window as unknown as { __axiomTakeScreenshot?: () => string | null })
+          .__axiomTakeScreenshot;
         renderer.domElement.removeEventListener('webglcontextlost', onWebGLContextLost, false);
+        if (scene.environment) {
+          scene.environment.dispose();
+          scene.environment = null;
+        }
         renderer.dispose();
       } catch {
         // Ignore disposal errors if context was already lost
@@ -2695,7 +2887,7 @@ export default function AxiomThreeCanvas({
     <div
       ref={mountRef}
       data-testid="axiom-webgl-canvas"
-      className="fixed inset-0 w-screen h-screen overflow-hidden z-0 gpu-accelerated"
+      className="fixed inset-0 w-screen h-screen overflow-hidden z-0"
     />
   );
 }

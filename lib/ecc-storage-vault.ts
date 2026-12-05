@@ -500,6 +500,7 @@ export function verifyAndCorrectEccFrame(
 
 let memoryVaultSlots: EccSaveSlot[] | null = null;
 let memoryAuditLog: EccDiagnosticReport[] = [];
+let nextBusPacketSeq = 3;
 let memoryBusPackets: InternalDataBusPacket[] = [
   {
     packetId: 'PKT-0001',
@@ -735,7 +736,7 @@ export function transmitInternalDataPacket(params: {
   const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
   const pkt: InternalDataBusPacket = {
-    packetId: `PKT-${String(memoryBusPackets.length + 1).padStart(4, '0')}`,
+    packetId: `PKT-${String(nextBusPacketSeq++).padStart(4, '0')}`,
     timestampIso: new Date().toISOString(),
     channel: params.channel,
     sourceModule: params.sourceModule,
@@ -774,10 +775,15 @@ export function saveDataToEccSlot(params: {
     ? slots.findIndex((s) => s.slotId === params.slotId)
     : -1;
 
+  const maxSlotNum = slots.reduce((max, s) => {
+    const parsed = parseInt(s.slotId.replace(/\D/g, ''), 10);
+    return Number.isFinite(parsed) ? Math.max(max, parsed) : max;
+  }, 0);
+
   const targetSlotId =
     existingIndex >= 0
       ? slots[existingIndex].slotId
-      : `SLOT-${String(slots.length + 1).padStart(2, '0')}`;
+      : `SLOT-${String(maxSlotNum + 1).padStart(2, '0')}`;
 
   const newSlot: EccSaveSlot = {
     slotId: targetSlotId,

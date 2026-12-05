@@ -55,22 +55,25 @@ self.addEventListener('fetch', (event) => {
   }
 
   // Network-first with cache fallback for navigations and Next.js bundles;
-  // Cache-first for static icons and manifest
+  // Cache-first for static icons, fonts, and manifest
   if (
     url.pathname.endsWith('.png') ||
     url.pathname.endsWith('.svg') ||
+    url.pathname.endsWith('.woff2') ||
     url.pathname.endsWith('.webmanifest')
   ) {
     event.respondWith(
       caches.match(request).then((cached) => {
-        return (
-          cached ||
-          fetch(request).then((response) => {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+        if (cached) return cached;
+        return fetch(request)
+          .then((response) => {
+            if (response && response.ok && response.status === 200) {
+              const copy = response.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+            }
             return response;
           })
-        );
+          .catch(() => new Response('Offline', { status: 503 }));
       })
     );
     return;

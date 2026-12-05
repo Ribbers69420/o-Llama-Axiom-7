@@ -27,7 +27,7 @@ type EyePattern =
   | 'blink'
   | 'quiet-bars';
 
-type LeftArmPose = 'side' | 'chest' | 'tucked' | 'rest' | 'chin' | 'up' | 'laptop';
+type LeftArmPose = 'side' | 'open-invite' | 'chest' | 'tucked' | 'rest' | 'chin' | 'up' | 'laptop';
 type RightArmPose =
   | 'side'
   | 'open-invite'
@@ -193,7 +193,7 @@ export function drawOLlamaPixelCell(
       eyeOffsetX = -2;
       flipPerspectiveLeft = true;
       bodyBounceY = col % 2 === 0 ? 0 : -1;
-      leftArm = 'open-invite' as unknown as LeftArmPose;
+      leftArm = 'open-invite';
       rightArm = 'side';
     } else if (row === 2) {
       // Row 3: Mod venstre
@@ -398,6 +398,13 @@ export function drawOLlamaPixelCell(
     outlinedBox(14, 28 + by, 5, 6, '#78909C');
     outlinedBox(12, 24 + by, 6, 5, '#CFD8DC');
     px(13, 24 + by, 2, 2, '#05070B');
+  } else if (leftArm === 'open-invite') {
+    // Extended outward to the left with open C-claw
+    outlinedBox(13, 35 + by, 6, 5, '#607D8B');
+    px(15, 36 + by, 3, 2, '#ECEFF1');
+    outlinedBox(8, 32 + by, 7, 3, '#CFD8DC'); // Upper prong
+    outlinedBox(8, 38 + by, 7, 3, '#90A4AE'); // Lower prong
+    outlinedBox(13, 34 + by, 3, 5, '#78909C'); // Palm joint
   } else {
     // 'side': Relaxed angled out at left side with downward C-claw
     outlinedBox(15, 35 + by, 5, 6, '#607D8B');

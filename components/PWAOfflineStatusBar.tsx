@@ -247,6 +247,9 @@ export default function PWAOfflineStatusBar({
           role="dialog"
           aria-modal="true"
           aria-label={lang === 'da' ? 'Installer o-Llama AXIOM-7 Offline PWA' : 'Install o-Llama AXIOM-7 Offline PWA'}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowInstallModal(false);
+          }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 pointer-events-auto"
         >
           <div className="w-full max-w-md rounded-xl bg-[#0B1021] border-2 border-[#00F0FF] p-5 shadow-2xl text-white">

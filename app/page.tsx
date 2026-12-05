@@ -80,6 +80,9 @@ export default function AxiomGameShellPage() {
     targetPurges: CHAPTER_SCENES[0].targetPurges,
     pillarsUnlocked: [],
     nearbyTomeClaimIndex: null,
+    playerX: 0,
+    playerZ: 3.5,
+    playerAngle: Math.PI,
   });
 
   const isDa = lang === 'da';
@@ -134,63 +137,14 @@ export default function AxiomGameShellPage() {
   // Global keyboard shortcuts for Title Start, Chassis (1-3), Terminal (T/E), Design Book (B), Codex (C), Dock (H), Pause (Esc/P)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const anyModalOpen =
+        terminalOpen ||
+        codexOpen ||
+        designBookOpen ||
+        rustSqlD3Open ||
+        commandPaletteOpen;
 
-      // Global Windows 11 & Command Palette Shortcuts
-      if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyK' || (e.shiftKey && e.code === 'KeyA'))) {
-        e.preventDefault();
-        setCommandPaletteOpen((prev) => !prev);
-        return;
-      }
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.code === 'KeyV') {
-        e.preventDefault();
-        setTerminalOpen(true);
-        return;
-      }
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.code === 'KeyO') {
-        e.preventDefault();
-        setPetOverlayOpen((prev) => !prev);
-        return;
-      }
-
-      if (
-        status === 'title' &&
-        !terminalOpen &&
-        !codexOpen &&
-        !designBookOpen &&
-        !rustSqlD3Open &&
-        !commandPaletteOpen
-      ) {
-        if (e.code === 'Enter' || e.code === 'Space') {
-          e.preventDefault();
-          handleStartGame();
-          return;
-        }
-      }
-
-      if (e.code === 'Digit1') handleSelectChassis('tank');
-      else if (e.code === 'Digit2') handleSelectChassis('wizard');
-      else if (e.code === 'Digit3') handleSelectChassis('cosmic');
-      else if (e.code === 'KeyT' || e.code === 'KeyE') {
-        e.preventDefault();
-        setTerminalOpen((prev) => !prev);
-      } else if (e.code === 'KeyB') {
-        e.preventDefault();
-        setDesignBookOpen((prev) => !prev);
-      } else if (e.code === 'KeyC') {
-        e.preventDefault();
-        setCodexOpen((prev) => !prev);
-      } else if (e.code === 'KeyR') {
-        e.preventDefault();
-        setRustSqlD3Open((prev) => !prev);
-      } else if (e.code === 'KeyH') {
-        e.preventDefault();
-        setDockCollapsed((prev) => !prev);
-      } else if (e.code === 'KeyM') {
-        e.preventDefault();
-        handleToggleMute();
-      } else if (e.code === 'Escape' || e.code === 'KeyP') {
+      if (e.code === 'Escape') {
         if (commandPaletteOpen) {
           setCommandPaletteOpen(false);
           return;
@@ -211,6 +165,67 @@ export default function AxiomGameShellPage() {
           setRustSqlD3Open(false);
           return;
         }
+        const tag = (e.target as HTMLElement)?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        setStatus((prev) =>
+          prev === 'playing' ? 'paused' : prev === 'paused' ? 'playing' : prev
+        );
+        return;
+      }
+
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      // Global Windows 11 & Command Palette Shortcuts
+      if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyK' || (e.shiftKey && e.code === 'KeyA'))) {
+        e.preventDefault();
+        setCommandPaletteOpen((prev) => !prev);
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.code === 'KeyV') {
+        e.preventDefault();
+        setTerminalOpen(true);
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.code === 'KeyO') {
+        e.preventDefault();
+        setPetOverlayOpen((prev) => !prev);
+        return;
+      }
+
+      // Do not intercept browser shortcuts (Ctrl/Cmd/Alt) or fire single-key game actions while a modal is open
+      if (e.ctrlKey || e.metaKey || e.altKey || anyModalOpen) return;
+
+      if (status === 'title') {
+        if (e.code === 'Enter' || e.code === 'Space') {
+          e.preventDefault();
+          handleStartGame();
+          return;
+        }
+      }
+
+      if (e.code === 'Digit1') handleSelectChassis('tank');
+      else if (e.code === 'Digit2') handleSelectChassis('wizard');
+      else if (e.code === 'Digit3') handleSelectChassis('cosmic');
+      else if (e.code === 'KeyT' || e.code === 'KeyE') {
+        e.preventDefault();
+        setTerminalOpen(true);
+      } else if (e.code === 'KeyB') {
+        e.preventDefault();
+        setDesignBookOpen(true);
+      } else if (e.code === 'KeyC') {
+        e.preventDefault();
+        setCodexOpen(true);
+      } else if (e.code === 'KeyR') {
+        e.preventDefault();
+        setRustSqlD3Open(true);
+      } else if (e.code === 'KeyH') {
+        e.preventDefault();
+        setDockCollapsed((prev) => !prev);
+      } else if (e.code === 'KeyM') {
+        e.preventDefault();
+        handleToggleMute();
+      } else if (e.code === 'KeyP') {
         setStatus((prev) =>
           prev === 'playing' ? 'paused' : prev === 'paused' ? 'playing' : prev
         );
@@ -257,40 +272,41 @@ export default function AxiomGameShellPage() {
 
   const handleChapterComplete = useCallback(() => {
     setStatus('victory');
-    setClearedChapters((prev) => {
-      const next = prev.includes(chapterIndex) ? prev : [...prev, chapterIndex];
-      try {
-        const ch = CHAPTER_SCENES[chapterIndex] || CHAPTER_SCENES[0];
-        insertTelemetryLogRow({
-          chapter_id: ch.chapterLabel,
+    const nextCleared = clearedChapters.includes(chapterIndex)
+      ? clearedChapters
+      : [...clearedChapters, chapterIndex];
+    setClearedChapters(nextCleared);
+
+    try {
+      const ch = CHAPTER_SCENES[chapterIndex] || CHAPTER_SCENES[0];
+      insertTelemetryLogRow({
+        chapter_id: ch.chapterLabel,
+        chassis,
+        expression_code: expression,
+        pulse_damage: CHASSIS_SPECS[chassis].pulseDamage,
+        wasm_confidence: 99,
+        fps_quantized_ms: 42,
+        mode: 'ECC_CHECKPOINT',
+      });
+      const slot = saveDataToEccSlot({
+        slotId: 'SLOT-02',
+        label: `Auto-Save · ${ch.chapterLabel} (${nextCleared.length}/${CHAPTER_SCENES.length} Cleared)`,
+        category: 'GAME_CHECKPOINT',
+        payload: JSON.stringify({
+          type: 'AXIOM_CAMPAIGN_CHECKPOINT',
+          chapterCleared: ch.chapterLabel,
+          chapterIndex,
+          clearedChapters: nextCleared,
           chassis,
-          expression_code: expression,
-          pulse_damage: CHASSIS_SPECS[chassis].pulseDamage,
-          wasm_confidence: 99,
-          fps_quantized_ms: 42,
-          mode: 'OFFLINE_WASM',
-        });
-        const slot = saveDataToEccSlot({
-          slotId: 'SLOT-02',
-          label: `Auto-Save · ${ch.chapterLabel} (${next.length}/${CHAPTER_SCENES.length} Cleared)`,
-          category: 'GAME_CHECKPOINT',
-          payload: JSON.stringify({
-            type: 'AXIOM_CAMPAIGN_CHECKPOINT',
-            chapterCleared: ch.chapterLabel,
-            chapterIndex,
-            clearedChapters: next,
-            chassis,
-            expression,
-            timestamp: new Date().toISOString(),
-          }),
-        });
-        setLastCheckpointCrc32(slot.crc32Hex);
-      } catch {
-        // Ignore storage errors in restricted environments
-      }
-      return next;
-    });
-  }, [chapterIndex, chassis, expression]);
+          expression,
+          timestamp: new Date().toISOString(),
+        }),
+      });
+      setLastCheckpointCrc32(slot.crc32Hex);
+    } catch {
+      // Ignore storage errors in restricted environments
+    }
+  }, [chapterIndex, chassis, expression, clearedChapters]);
 
   const handleGameOver = useCallback(() => {
     setStatus('gameover');
@@ -307,7 +323,7 @@ export default function AxiomGameShellPage() {
         chapterIndex={chapterIndex}
         chassis={chassis}
         expression={expression}
-        terminalOpen={terminalOpen || designBookOpen || rustSqlD3Open}
+        terminalOpen={terminalOpen || designBookOpen || rustSqlD3Open || commandPaletteOpen}
         codexOpen={codexOpen}
         pulseTriggerCount={pulseTriggerCount}
         verifiedCelebrationCount={verifiedCelebrationCount}
@@ -1105,10 +1121,7 @@ export default function AxiomGameShellPage() {
               <button
                 type="button"
                 data-start="true"
-                onClick={() => {
-                  setVerifiedCelebrationCount((c) => c + 1);
-                  handleStartGame(chapterIndex);
-                }}
+                onClick={() => handleStartGame(chapterIndex)}
                 className="flex items-center gap-2 px-4 py-2.5 rounded font-semibold text-xs uppercase tracking-wider bg-[#172342] hover:bg-[#223462] text-white border border-slate-600 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -1188,7 +1201,7 @@ export default function AxiomGameShellPage() {
         <aside
           role="region"
           aria-label="73-frame o-Llama Desktop Companion Pet"
-          className="fixed bottom-16 right-5 z-40 bg-[rgba(8,12,24,0.95)] border-2 border-[#FFD600] rounded-xl p-3 shadow-2xl backdrop-blur-md pointer-events-auto flex flex-col items-center gap-2 max-w-[200px]"
+          className="fixed bottom-16 right-5 z-40 bg-[rgba(8,12,24,0.96)] border-2 border-[#FFD600] rounded-xl p-3 shadow-2xl pointer-events-auto flex flex-col items-center gap-2 max-w-[200px]"
         >
           <div className="w-full flex items-center justify-between text-[11px] font-mono border-b border-slate-700 pb-1">
             <span className="font-bold text-[#FFD600]">o-Llama Companion</span>
@@ -1211,8 +1224,12 @@ export default function AxiomGameShellPage() {
           </div>
           <div className="text-[10px] text-center font-mono text-slate-300">
             73-Frame V2 Rev 04
-            <div className="text-[#00E5FF] font-bold">EX-01 Nysgerrig</div>
-            <div className="text-[9px] text-slate-500">[Ctrl+Shift+O] skift</div>
+            <div className="text-[#00E5FF] font-bold">
+              {currentExprSpec.id} {currentExprSpec.name}
+            </div>
+            <div className="text-[9px] text-slate-500">
+              {isDa ? '[Ctrl+Shift+O] skift' : '[Ctrl+Shift+O] toggle'}
+            </div>
           </div>
         </aside>
       )}

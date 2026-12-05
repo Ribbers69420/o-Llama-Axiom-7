@@ -4,7 +4,6 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   CHAPTER_SCENES,
   CHASSIS_SPECS,
-  EXPRESSIONS,
   EXPRESSION_LIST,
   type ChassisType,
   type ExpressionId,
@@ -12,17 +11,12 @@ import {
 import type { AppLanguage } from '@/lib/ollama-bible-spec';
 import {
   UNICODE_LETTERLIKE_EXCEPTIONS,
-  MATH_ALPHABETS_LIST,
   calculateBpeFertility,
   QTF_BURRITOS,
   ERRATA_REGISTER,
   computeUltraTacoCII,
-  computeBrierScore,
   buildUafExportPackage,
   WINDOWS_11_JUMPLIST_TASKS,
-  normalizeNFKC,
-  type TacoBurrito,
-  type TacoEquation,
 } from '@/lib/uqcf-research-codex';
 import { soundSynth } from '@/lib/audio-synth';
 import {
@@ -34,11 +28,8 @@ import {
   Layers,
   Download,
   CheckCircle2,
-  AlertTriangle,
   Calculator,
   Terminal,
-  ExternalLink,
-  ShieldAlert,
   Sliders,
   Copy,
   ChevronRight,
@@ -270,15 +261,21 @@ export default function AxiomResearchCommandModal({
     a.href = url;
     a.download = `AXIOM7-UAF-${uafProfile}-v2.6.0.uaf.json`;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
     soundSynth.playTruthVerified(true);
   };
 
   const handleCopyJson = () => {
-    if (exportedJson) {
-      navigator.clipboard.writeText(exportedJson);
-      setCopiedNotification(true);
-      setTimeout(() => setCopiedNotification(false), 2000);
+    if (exportedJson && typeof navigator !== 'undefined' && navigator.clipboard) {
+      navigator.clipboard
+        .writeText(exportedJson)
+        .then(() => {
+          setCopiedNotification(true);
+          setTimeout(() => setCopiedNotification(false), 2000);
+        })
+        .catch(() => {
+          // Ignore clipboard permission errors in sandboxed iframes
+        });
     }
   };
 
@@ -288,6 +285,9 @@ export default function AxiomResearchCommandModal({
     <dialog
       ref={dialogRef}
       onCancel={handleDialogCancel}
+      onClick={(e) => {
+        if (e.target === dialogRef.current) onClose();
+      }}
       className="fixed inset-0 m-auto z-50 w-full max-w-4xl max-h-[90vh] bg-[#0A0D18] text-white border-2 border-[#00E5FF] rounded-xl shadow-2xl p-0 backdrop:bg-black/75 overflow-hidden flex flex-col"
     >
       {/* Modal Header & Navigation Tabs */}
@@ -322,7 +322,7 @@ export default function AxiomResearchCommandModal({
       </div>
 
       {/* Tab Selectors */}
-      <div className="flex items-center gap-1 px-4 py-2 bg-[#090C16] border-b border-slate-800 text-xs font-mono overflow-x-auto shrink-0">
+      <div className="flex flex-wrap items-center gap-1.5 px-4 py-2 bg-[#090C16] border-b border-slate-800 text-xs font-mono shrink-0">
         {[
           { id: 'palette', label: isDa ? '01 · Kommando-Palet' : '01 · Command Palette' },
           { id: 'bpe_lab', label: isDa ? '02 · BPE Token-Fertilitet' : '02 · BPE Token Fertility' },
@@ -403,7 +403,7 @@ export default function AxiomResearchCommandModal({
                     <div>
                       <div className="text-xs font-bold text-slate-200 group-hover:text-white flex items-center gap-2">
                         <span>{cmd.title}</span>
-                        <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-slate-800 text-slate-400">
+                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">
                           {cmd.category}
                         </span>
                       </div>
@@ -719,15 +719,17 @@ export default function AxiomResearchCommandModal({
 
           {/* Profile Choice */}
           <div className="flex flex-wrap items-center gap-2">
-            {[
-              { id: 'full_codex', label: 'full_codex (QTF v6.0 + Errata + 70 Ligninger)' },
-              { id: 'llm_ingest', label: 'llm_ingest (Anti-Smiger Prompter & BPE Regler)' },
-              { id: 'public_readme', label: 'public_readme (Windows 11 v2.6.0 Specifikation)' },
-            ].map((p) => (
+            {(
+              [
+                { id: 'full_codex', label: 'full_codex (QTF v6.0 + Errata + 70 Ligninger)' },
+                { id: 'llm_ingest', label: 'llm_ingest (Anti-Smiger Prompter & BPE Regler)' },
+                { id: 'public_readme', label: 'public_readme (Windows 11 v2.6.0 Specifikation)' },
+              ] as const
+            ).map((p) => (
               <button
                 key={p.id}
                 type="button"
-                onClick={() => setUafProfile(p.id as any)}
+                onClick={() => setUafProfile(p.id)}
                 className={`px-3 py-1.5 rounded text-xs font-mono border transition-colors cursor-pointer ${
                   uafProfile === p.id
                     ? 'bg-[#2A1542] border-[#BA68C8] text-white font-bold'
@@ -778,7 +780,7 @@ export default function AxiomResearchCommandModal({
       <div className="flex items-center justify-between border-t border-slate-800 bg-[#090C16] px-4 py-2.5 text-xs font-mono text-slate-400 shrink-0">
         <div>
           <span>Status: </span>
-          <strong className="text-[#00E676]">OK (22 Tests Passing)</strong>
+          <strong className="text-[#00E676]">OK (27 Tests Passing)</strong>
         </div>
         <div className="flex items-center gap-2">
           <span>Tastatur: Esc lukker · [Tab] skifter fokus</span>

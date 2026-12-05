@@ -62,7 +62,7 @@ export default function AxiomTacticalRadar({
   return (
     <div
       aria-label="Tactical 2D Sector Radar"
-      className="bg-[rgba(8,12,24,0.92)] border border-[#00E5FF]/60 rounded-lg p-2 shadow-2xl backdrop-blur-md flex flex-col items-center pointer-events-auto select-none font-mono"
+      className="min-w-[216px] bg-[rgba(8,12,24,0.92)] border border-[#00E5FF]/60 rounded-lg p-2 shadow-2xl flex flex-col items-center pointer-events-auto select-none font-mono"
     >
       {/* Top Header Bar */}
       <div className="w-full flex items-center justify-between gap-2 border-b border-slate-800 pb-1 mb-1 text-[10px]">
@@ -232,8 +232,8 @@ export default function AxiomTacticalRadar({
                 );
               })}
 
-              {/* Player Chevron (Center, Rotated by playerAngle) */}
-              <g transform={`translate(${center}, ${center}) rotate(${(playerAngle * 180) / Math.PI})`}>
+              {/* Player Chevron (Center, Rotated to match 3D world heading: North=PI -> 0deg UP) */}
+              <g transform={`translate(${center}, ${center}) rotate(${180 - (playerAngle * 180) / Math.PI})`}>
                 <polygon
                   points="0,-7 5,6 0,3 -5,6"
                   fill="#00E5FF"
@@ -248,14 +248,14 @@ export default function AxiomTacticalRadar({
           </div>
 
           {/* Coordinates & Dash Readout Bar */}
-          <div className="w-full mt-1.5 flex items-center justify-between text-[10px] tabular-nums">
-            <span className="text-slate-400">
+          <div className="w-full mt-1.5 flex items-center justify-between gap-2 text-[10px] tabular-nums">
+            <span className="text-slate-400 whitespace-nowrap">
               POS: <strong className="text-white">{playerX.toFixed(1)}, {playerZ.toFixed(1)}</strong>
             </span>
 
             {/* [Shift] Dash Indicator */}
             <div
-              className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold ${
+              className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold whitespace-nowrap shrink-0 ${
                 dashReady
                   ? 'bg-[#00E5FF]/20 text-[#00E5FF] border border-[#00E5FF]/40'
                   : 'bg-[#FF9100]/20 text-[#FF9100] border border-[#FF9100]/40'

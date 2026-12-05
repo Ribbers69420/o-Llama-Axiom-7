@@ -13,6 +13,7 @@ import { soundSynth } from '@/lib/audio-synth';
 import {
   classifyEpistemicRegister,
   computeBrierScore,
+  verdictToBrierSample,
   buildUafExportPackage,
   type CollaborationMode,
   type BrierScoreSample,
@@ -20,13 +21,13 @@ import {
 import {
   CheckCircle2,
   AlertTriangle,
+  HelpCircle,
   Search,
   Sparkles,
   X,
   ShieldCheck,
   Cpu,
   Download,
-  Copy,
   Users,
   Tag,
   Gauge,
@@ -102,7 +103,8 @@ export default function TruthAnalyzerModal({
   const runOfflineRustWasmVerification = (trimmed: string): TruthVerificationResult => {
     const wasmRes = verifyClaimOfflineWithRustWasm(trimmed);
     const isTrue = wasmRes.verdict === 'TRUE';
-    const recExpr: ExpressionId = isTrue ? 'EX-06' : 'EX-05';
+    const isUnverified = wasmRes.verdict === 'UNVERIFIED';
+    const recExpr: ExpressionId = isTrue ? 'EX-06' : isUnverified ? 'EX-02' : 'EX-05';
 
     insertTelemetryLogRow({
       chapter_id: chapter.chapterLabel,
@@ -114,16 +116,19 @@ export default function TruthAnalyzerModal({
       mode: 'OFFLINE_WASM',
     });
 
-    // Update Brier history
-    const forecastVal = wasmRes.confidence / 100;
-    const outcomeVal = isTrue ? 1 : 0;
-    setBrierHistory((prev) => [...prev, { forecast: forecastVal, outcome: outcomeVal }]);
+    // Update Brier history using properly oriented P(claim is TRUE)
+    const sample = verdictToBrierSample(wasmRes.verdict, wasmRes.confidence);
+    const nextHistory = sample ? [...brierHistory, sample] : brierHistory;
+    if (sample) {
+      setBrierHistory(nextHistory);
+    }
+    const updatedBrier = computeBrierScore(nextHistory);
 
     return {
       claim: trimmed,
-      verdict: isTrue ? 'TRUE' : 'FALSE',
+      verdict: wasmRes.verdict,
       confidence: wasmRes.confidence,
-      accuracyRating: isTrue ? 99.7 : 99.1,
+      accuracyRating: isTrue ? 99.7 : isUnverified ? 85.0 : 99.1,
       recommendedExpression: recExpr,
       summaryConclusion: wasmRes.reasoning,
       engineSource: 'axiom-7-core-matrix',
@@ -132,12 +137,16 @@ export default function TruthAnalyzerModal({
           score: wasmRes.pillarBreakdown.FACTS,
           note: isTrue
             ? 'Verified against observable PIXELVERSE-9 empirical state.'
+            : isUnverified
+            ? 'Insufficient direct physical telemetry to confirm or falsify.'
             : 'Contradicts observable physical and system records.',
         },
         EVIDENCE: {
           score: wasmRes.pillarBreakdown.EVIDENCE,
           note: isTrue
             ? 'Corroborated by Production Bible v1.0 & SQL truth_claims.'
+            : isUnverified
+            ? 'Awaiting primary source citations in archival logs.'
             : 'Lacks documented proof in archival logs.',
         },
         DATA: {
@@ -153,8 +162,14 @@ export default function TruthAnalyzerModal({
         `[MODE: ${collabMode.toUpperCase()}] Anti-sycophancy filter active. Classified as ${epistemicTag.tag}.`,
         `[RUST/WASM KERNEL] Executed verify_claim_confidence(${wasmRes.pillarBreakdown.FACTS}, ${wasmRes.pillarBreakdown.EVIDENCE}, ${wasmRes.pillarBreakdown.DATA}, ${wasmRes.pillarBreakdown.REALITY}) -> ${wasmRes.confidence}%`,
         `[SQL ENGINE] Cross-referenced claim against offline table truth_claims (chapter=${chapter.chapterLabel}).`,
-        `[CALIBRATION] Brier Score (Eq. 67) updated -> ${brierMetrics.brierScore.toFixed(4)} (${brierMetrics.calibrationTier}).`,
-        `[VERDICT] Stamped ${isTrue ? 'TRUE (EX-06 Happy)' : 'FALSE / ANOMALY (EX-05 Blocked)'} and logged to telemetry_logs.`,
+        `[CALIBRATION] Brier Score (Eq. 67) updated -> ${updatedBrier.brierScore.toFixed(4)} (${updatedBrier.calibrationTier}).`,
+        `[VERDICT] Stamped ${
+          isTrue
+            ? 'TRUE (EX-06 Happy)'
+            : isUnverified
+            ? 'UNVERIFIED (EX-02 Focused)'
+            : 'FALSE / ANOMALY (EX-05 Blocked)'
+        } and logged to telemetry_logs.`,
       ],
     };
   };
@@ -168,6 +183,7 @@ export default function TruthAnalyzerModal({
     }
 
     setErrorMsg(null);
+    setUafDownloaded(false);
     setLoading(true);
     onSetExpression('EX-07'); // PROCESSING ░░
 
@@ -212,9 +228,10 @@ export default function TruthAnalyzerModal({
         mode: 'ONLINE_SYNC',
       });
 
-      const forecastVal = (verified.confidence || 95) / 100;
-      const outcomeVal = verified.verdict === 'TRUE' ? 1 : 0;
-      setBrierHistory((prev) => [...prev, { forecast: forecastVal, outcome: outcomeVal }]);
+      const sample = verdictToBrierSample(verified.verdict, verified.confidence || 95);
+      if (sample) {
+        setBrierHistory((prev) => [...prev, sample]);
+      }
 
       setResult(verified);
       soundSynth.playTruthVerified(verified.verdict === 'TRUE');
@@ -252,7 +269,7 @@ export default function TruthAnalyzerModal({
     a.href = url;
     a.download = `AXIOM7-VERIFIED-CLAIM-${result.verdict}-${Date.now()}.uaf.json`;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
 
     setUafDownloaded(true);
     soundSynth.playTruthVerified(true);
@@ -263,6 +280,9 @@ export default function TruthAnalyzerModal({
       role="dialog"
       aria-modal="true"
       aria-label="AXIOM-7 High-Thinking Truth Analyzer Terminal"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
       className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-[rgba(5,5,16,0.85)] pointer-events-auto"
     >
       <div className="w-full max-w-4xl bg-[#0D1326] border-2 border-[#00E5FF] rounded-lg shadow-2xl overflow-hidden text-white flex flex-col max-h-[92vh]">
@@ -419,6 +439,7 @@ export default function TruthAnalyzerModal({
                     setClaimText('');
                     setResult(null);
                     setErrorMsg(null);
+                    setUafDownloaded(false);
                   }}
                   className="px-3.5 py-2 rounded text-xs font-semibold bg-[#18223E] hover:bg-[#223056] text-slate-300 transition-colors cursor-pointer"
                 >
@@ -446,6 +467,8 @@ export default function TruthAnalyzerModal({
                 <div className="flex items-center gap-2.5">
                   {result.verdict === 'TRUE' ? (
                     <CheckCircle2 className="w-6 h-6 text-[#00C853]" />
+                  ) : result.verdict === 'UNVERIFIED' ? (
+                    <HelpCircle className="w-6 h-6 text-[#FFD600]" />
                   ) : (
                     <AlertTriangle className="w-6 h-6 text-[#FF1744]" />
                   )}
@@ -453,10 +476,19 @@ export default function TruthAnalyzerModal({
                     <div className="flex items-center gap-2">
                       <span
                         className={`text-lg font-bold tracking-wider font-[family-name:var(--font-display)] ${
-                          result.verdict === 'TRUE' ? 'text-[#00C853]' : 'text-[#FF1744]'
+                          result.verdict === 'TRUE'
+                            ? 'text-[#00C853]'
+                            : result.verdict === 'UNVERIFIED'
+                            ? 'text-[#FFD600]'
+                            : 'text-[#FF1744]'
                         }`}
                       >
-                        STAMP: {result.verdict === 'TRUE' ? '✅ TRUE' : '⚠️ FALSE / ANOMALY'}
+                        STAMP:{' '}
+                        {result.verdict === 'TRUE'
+                          ? '✅ TRUE'
+                          : result.verdict === 'UNVERIFIED'
+                          ? '❓ UNVERIFIED'
+                          : '⚠️ FALSE / ANOMALY'}
                       </span>
                       <span className="text-xs text-slate-400 font-mono">
                         · Expression {result.recommendedExpression} · Register {epistemicTag.tag}

@@ -444,7 +444,7 @@ export function getChapterTruthScoreTrends(): ChapterTruthScoreTrendPoint[] {
       wasmConfidence,
       pulseDamage,
       sampleCount: Math.max(1, matchingLogs.length),
-      eccVerified: matchingLogs.some((l) => l.mode === 'ECC_CHECKPOINT') || true,
+      eccVerified: matchingLogs.some((l) => l.mode === 'ECC_CHECKPOINT'),
     };
   });
 }
@@ -585,7 +585,8 @@ export function executeOfflineSqlQuery(rawSql: string): SqlQueryResult {
           if (upperOp === '>=') return Number(cell) >= Number(cleanVal);
           if (upperOp === '<=') return Number(cell) <= Number(cleanVal);
           if (upperOp === 'LIKE') {
-            const pattern = String(cleanVal).replace(/%/g, '.*');
+            const escaped = String(cleanVal).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const pattern = escaped.replace(/%/g, '.*').replace(/_/g, '.');
             return new RegExp(`^${pattern}$`, 'i').test(String(cell));
           }
           return true;
