@@ -33,10 +33,17 @@ import {
   Gauge,
 } from 'lucide-react';
 
+import {
+  desktopSaveFile,
+  desktopVerifyClaim,
+  isElectronDesktop,
+} from '@/lib/desktop-bridge';
+
 interface TruthAnalyzerModalProps {
   isOpen: boolean;
   chapterIndex: number;
   initialClaimIndex?: number | null;
+  initialClaimText?: string | null;
   onClose: () => void;
   onVerifiedSuccess: (result: TruthVerificationResult) => void;
   onSetExpression: (expr: ExpressionId) => void;
@@ -53,6 +60,7 @@ export default function TruthAnalyzerModal({
   isOpen,
   chapterIndex,
   initialClaimIndex,
+  initialClaimText,
   onClose,
   onVerifiedSuccess,
   onSetExpression,
@@ -84,7 +92,9 @@ export default function TruthAnalyzerModal({
   useEffect(() => {
     if (!isOpen) return;
     const defaultClaim =
-      typeof initialClaimIndex === 'number' && chapter.claims[initialClaimIndex]
+      initialClaimText && initialClaimText.trim().length > 0
+        ? initialClaimText.trim()
+        : typeof initialClaimIndex === 'number' && chapter.claims[initialClaimIndex]
         ? chapter.claims[initialClaimIndex].statement
         : chapter.claims[0]?.statement || '';
     queueMicrotask(() => {
@@ -96,7 +106,7 @@ export default function TruthAnalyzerModal({
         setOfflineKernelMode(true);
       }
     });
-  }, [isOpen, chapterIndex, initialClaimIndex, chapter]);
+  }, [isOpen, chapterIndex, initialClaimIndex, initialClaimText, chapter]);
 
   if (!isOpen) return null;
 
@@ -200,24 +210,38 @@ export default function TruthAnalyzerModal({
     }
 
     try {
-      const res = await fetch('/api/truth-verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ claim: trimmed, chapterIndex, collabMode }),
-      });
-      if (!res.ok) {
+      let verified: TruthVerificationResult | null = null;
+
+      if (isElectronDesktop()) {
+        // Desktop Electron main process executes offline Rust/WASM by default or optional OS GEMINI_API_KEY
+        verified = await desktopVerifyClaim({
+          claim: trimmed,
+          chapterIndex,
+          collabMode,
+          preferOffline: offlineKernelMode,
+        });
+      } else {
+        const res = await fetch('/api/truth-verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ claim: trimmed, chapterIndex, collabMode }),
+        });
+        if (res.ok) {
+          verified = (await res.json()) as TruthVerificationResult;
+        }
+      }
+
+      if (!verified) {
         // Seamless offline fallback to Rust/WASM + SQL Truth Engine
-        const verified = runOfflineRustWasmVerification(trimmed);
-        setResult(verified);
-        soundSynth.playTruthVerified(verified.verdict === 'TRUE');
-        onSetExpression(verified.recommendedExpression);
-        onVerifiedSuccess(verified);
+        const offlineVerified = runOfflineRustWasmVerification(trimmed);
+        setResult(offlineVerified);
+        soundSynth.playTruthVerified(offlineVerified.verdict === 'TRUE');
+        onSetExpression(offlineVerified.recommendedExpression);
+        onVerifiedSuccess(offlineVerified);
         setLoading(false);
         return;
       }
 
-      const data = await res.json();
-      const verified = data as TruthVerificationResult;
       insertTelemetryLogRow({
         chapter_id: chapter.chapterLabel,
         chassis: 'tank',
@@ -225,7 +249,7 @@ export default function TruthAnalyzerModal({
         pulse_damage: 52,
         wasm_confidence: Math.round(verified.confidence),
         fps_quantized_ms: 41,
-        mode: 'ONLINE_SYNC',
+        mode: verified.engineSource === 'gemini-4-argon-high' ? 'ONLINE_SYNC' : 'OFFLINE_WASM',
       });
 
       const sample = verdictToBrierSample(verified.verdict, verified.confidence || 95);
@@ -249,7 +273,7 @@ export default function TruthAnalyzerModal({
     }
   };
 
-  const handleDownloadSignedUaf = () => {
+  const handleDownloadSignedUaf = async () => {
     if (!result) return;
     const bundle = buildUafExportPackage('llm_ingest', {
       claim: result.claim,
@@ -263,11 +287,27 @@ export default function TruthAnalyzerModal({
     });
 
     const jsonStr = JSON.stringify(bundle, null, 2);
+    const defaultFilename = `AXIOM7-VERIFIED-CLAIM-${result.verdict}-${Date.now()}.uaf.json`;
+
+    if (isElectronDesktop()) {
+      const saveRes = await desktopSaveFile({
+        defaultFilename,
+        mimeType: 'application/json',
+        content: jsonStr,
+        encoding: 'utf8',
+      });
+      if (saveRes?.saved) {
+        setUafDownloaded(true);
+        soundSynth.playTruthVerified(true);
+      }
+      return;
+    }
+
     const blob = new Blob([jsonStr], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `AXIOM7-VERIFIED-CLAIM-${result.verdict}-${Date.now()}.uaf.json`;
+    a.download = defaultFilename;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 

@@ -1,13 +1,13 @@
 #![no_std]
 
-//! o-Llama · AXIOM-7 Offline Rust/WASM Simulation & Truth Kernel (v2.4.0 Stable LTS)
+//! o-Llama · AXIOM-7 Offline Rust/WASM Simulation & Truth Kernel (v2.6.0 Stable LTS)
 //! Target: `wasm32-unknown-unknown` · Rust Edition 2024 (`1.85.0-stable`)
 //! Provides zero-allocation, deterministic integer/fixed-point routines for:
 //! 1. Pulse Wave Damage & Falloff (`compute_pulse_damage`)
 //! 2. 4-Pillar Weighted Truth Verification (`verify_claim_confidence`)
 //! 3. 24fps Stepped Animation Time Quantization (`quantize_stepped_24fps_ms`)
 //! 4. 2D Spatial Circle Hitbox Collision (`check_circle_collision_cm`)
-//! 5. Kernel ABI Version Handshake (`get_kernel_abi_version` -> 20400)
+//! 5. Kernel ABI Version Handshake (`get_kernel_abi_version` -> 20600)
 
 #[cfg(not(test))]
 #[panic_handler]
@@ -16,10 +16,10 @@ fn panic(_info: &core::panic::PanicInfo) -> ! {
 }
 
 /// Returns the packed semantic version integer for the AXIOM-7 Rust/WASM Kernel:
-/// `20400` = `v2.4.0-stable`.
+/// `20600` = `v2.6.0-stable`.
 #[no_mangle]
 pub extern "C" fn get_kernel_abi_version() -> i32 {
-    20400
+    20600
 }
 
 /// Computes pulse scan damage in fixed-point centimeters.

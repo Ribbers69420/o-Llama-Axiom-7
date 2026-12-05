@@ -18,6 +18,11 @@ import {
   replaceOfflineSqlDatabase,
   type OfflineSqlDatabase,
 } from './sql-truth-engine.ts';
+import {
+  desktopReadVaultFile,
+  desktopWriteVaultFile,
+  isElectronDesktop,
+} from './desktop-bridge.ts';
 
 export interface EccBlockDescriptor {
   blockIndex: number;
@@ -140,6 +145,7 @@ const VAULT_STORAGE_KEY = 'axiom7_ecc_backup_vault_v1';
 const VAULT_AUDIT_KEY = 'axiom7_ecc_audit_log_v1';
 const ECC_BLOCK_SIZE = 64;
 const LOCAL_STORAGE_MAX_BYTES = 5 * 1024 * 1024; // 5 MB standard Web Storage quota
+const DESKTOP_DISK_QUOTA_BYTES = 256 * 1024 * 1024; // 256 MB native Windows %APPDATA% vault budget
 
 // ============================================================================
 // 1. Precomputed IEEE 802.3 CRC-32 Lookup Table (0xEDB88320 polynomial)
@@ -654,17 +660,51 @@ function buildDefaultSlots(): EccSaveSlot[] {
 
 function persistVaultToLocalStorage(): void {
   if (typeof window === 'undefined' || !memoryVaultSlots) return;
+  const serializedSlots = JSON.stringify(memoryVaultSlots);
+  const serializedAudit = JSON.stringify(memoryAuditLog.slice(0, 25));
   try {
-    window.localStorage.setItem(
-      VAULT_STORAGE_KEY,
-      JSON.stringify(memoryVaultSlots)
-    );
-    window.localStorage.setItem(
-      VAULT_AUDIT_KEY,
-      JSON.stringify(memoryAuditLog.slice(0, 25))
-    );
+    window.localStorage.setItem(VAULT_STORAGE_KEY, serializedSlots);
+    window.localStorage.setItem(VAULT_AUDIT_KEY, serializedAudit);
   } catch {
-    // Ignore quota errors in restricted environments
+    // Ignore browser quota errors in restricted environments
+  }
+  if (isElectronDesktop()) {
+    void desktopWriteVaultFile('ecc-vault.json', serializedSlots);
+    void desktopWriteVaultFile('ecc-audit.json', serializedAudit);
+  }
+}
+
+/**
+ * Hydrates ECC Backup Vault slots and audit history from native Windows %APPDATA% / Portable
+ * disk files on Electron startup, automatically migrating browser-local slots on first run.
+ */
+export async function hydrateEccVaultFromDesktop(): Promise<boolean> {
+  if (!isElectronDesktop()) return false;
+  try {
+    const [diskVault, diskAudit] = await Promise.all([
+      desktopReadVaultFile('ecc-vault.json'),
+      desktopReadVaultFile('ecc-audit.json'),
+    ]);
+    if (diskAudit) {
+      const parsedAudit = JSON.parse(diskAudit);
+      if (Array.isArray(parsedAudit)) {
+        memoryAuditLog = parsedAudit;
+      }
+    }
+    if (diskVault) {
+      const parsedSlots = JSON.parse(diskVault) as EccSaveSlot[];
+      if (Array.isArray(parsedSlots) && parsedSlots.length > 0) {
+        memoryVaultSlots = parsedSlots;
+        return true;
+      }
+    }
+    // First-run migration to native disk
+    const currentSlots = getEccBackupVaultSlots();
+    await desktopWriteVaultFile('ecc-vault.json', JSON.stringify(currentSlots));
+    await desktopWriteVaultFile('ecc-audit.json', JSON.stringify(memoryAuditLog.slice(0, 25)));
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -1248,18 +1288,18 @@ export function getStorageVaultSummary(): StorageVaultSummary {
     if (s.lastScanStatus === 'REPAIRED') repairedSlots++;
   }
 
+  const activeQuotaBytes = isElectronDesktop()
+    ? DESKTOP_DISK_QUOTA_BYTES
+    : LOCAL_STORAGE_MAX_BYTES;
   const quotaUsedPercent = Number(
-    Math.min(
-      100,
-      (totalStorageFootprintBytes / LOCAL_STORAGE_MAX_BYTES) * 100
-    ).toFixed(2)
+    Math.min(100, (totalStorageFootprintBytes / activeQuotaBytes) * 100).toFixed(2)
   );
 
   return {
     totalSlots: slots.length,
     totalPayloadBytes,
     totalStorageFootprintBytes,
-    quotaMaxBytes: LOCAL_STORAGE_MAX_BYTES,
+    quotaMaxBytes: activeQuotaBytes,
     quotaUsedPercent,
     healthySlots,
     repairedSlots,

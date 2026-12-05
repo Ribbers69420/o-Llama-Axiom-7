@@ -1,8 +1,13 @@
 'use client';
 
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
-import { Download, Wifi, WifiOff, CheckCircle2, X } from 'lucide-react';
+import { Download, Monitor, Wifi, WifiOff, CheckCircle2, X } from 'lucide-react';
 import type { AppLanguage } from '@/lib/ollama-bible-spec';
+import {
+  desktopGetInfo,
+  isElectronDesktop,
+  type DesktopRuntimeInfo,
+} from '@/lib/desktop-bridge';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -94,9 +99,19 @@ export default function PWAOfflineStatusBar({
   const [swReady, setSwReady] = useState<boolean>(true);
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [showInstallModal, setShowInstallModal] = useState<boolean>(false);
+  const [desktopInfo, setDesktopInfo] = useState<DesktopRuntimeInfo | null>(null);
+
+  const runningDesktop = mounted && isElectronDesktop();
 
   useEffect(() => {
-    // Register & update Offline Service Worker (/sw.js · v2.6.0-stable)
+    if (isElectronDesktop()) {
+      desktopGetInfo().then((info) => {
+        if (info) setDesktopInfo(info);
+      });
+      return;
+    }
+
+    // Register & update Offline Service Worker (/sw.js · v2.6.0-stable) on Web
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker
         .register('/sw.js')
@@ -192,13 +207,19 @@ export default function PWAOfflineStatusBar({
               : 'bg-[#2A1205]/95 border-[#FFD600] text-[#FFD600]'
           }`}
         >
-          {isOnline ? (
+          {runningDesktop ? (
+            <Monitor className="w-3 h-3 text-[#00E5FF]" />
+          ) : isOnline ? (
             <Wifi className="w-3 h-3 text-[#00E676]" />
           ) : (
             <WifiOff className="w-3 h-3 text-[#FFD600] animate-pulse" />
           )}
           <span suppressHydrationWarning>
-            {isOnline
+            {runningDesktop
+              ? desktopInfo?.isPortable
+                ? 'WIN11 PORTABLE · v2.6.0'
+                : 'WIN11 DESKTOP · v2.6.0'
+              : isOnline
               ? swReady
                 ? lang === 'da'
                   ? 'v2.6.0 STABIL · WASM+SQL'
@@ -210,8 +231,8 @@ export default function PWAOfflineStatusBar({
           </span>
         </button>
 
-        {/* In-App PWA Install Button */}
-        {!isInstalled && (
+        {/* In-App PWA Install Button (hidden inside native Electron desktop app) */}
+        {!runningDesktop && !isInstalled && (
           <button
             type="button"
             onClick={handleInstallClick}

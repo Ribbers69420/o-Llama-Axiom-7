@@ -1,0 +1,53 @@
+appId: com.pixelverse9.axiom7
+productName: AXIOM-7 Guardian of Truth
+copyright: Copyright © 2026 PIXELVERSE-9 · AXIOM-7 Foundation
+asar: true
+
+directories:
+  output: dist
+  buildResources: build
+
+files:
+  - out/**/*
+  - dist-electron/**/*
+  - build/icon.ico
+  - package.json
+  - "!**/node_modules/*/{CHANGELOG.md,README.md,README,readme.md,readme}"
+  - "!**/node_modules/.bin"
+
+protocols:
+  - name: AXIOM-7 Protocol
+    schemes:
+      - axiom
+
+win:
+  icon: build/icon.ico
+  requestedExecutionLevel: asInvoker
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+    - target: dir
+      arch:
+        - x64
+
+nsis:
+  artifactName: AXIOM-7-Setup-${version}.exe
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: AXIOM-7 Guardian of Truth
+  installerLanguages:
+    - en_US
+    - da_DK
+  displayLanguageSelector: true
+  unicode: true
+  deleteAppDataOnUninstall: false
+
+portable:
+  artifactName: AXIOM-7-Guardian-of-Truth-${version}-Portable.exe

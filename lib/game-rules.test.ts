@@ -779,4 +779,168 @@ test('Regression: Offline SQL engine supports compound AND WHERE, <> operator, m
   assert.equal(insertRes.rows[0].mode, 'ONLINE_SYNC');
 });
 
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  computeTaskbarProgressState,
+  getMimeTypeForPath,
+  normalizeDesktopPreferences,
+  parseAxiomDeepLink,
+  resolveAxiomProtocolRelativePath,
+  sanitizeExportFilename,
+  validateSmokeTestRelativePath,
+} from './desktop-bridge.ts';
+
+test('Windows 11 Desktop: axiom://app protocol path resolver enforces confinement and MIME types', () => {
+  const rootRes = resolveAxiomProtocolRelativePath('axiom://app/');
+  assert.equal(rootRes.ok, true);
+  if (rootRes.ok) {
+    assert.equal(rootRes.relativePath, 'index.html');
+    assert.equal(rootRes.mimeType, 'text/html; charset=utf-8');
+  }
+
+  const petRes = resolveAxiomProtocolRelativePath('axiom://app/pet');
+  assert.equal(petRes.ok, true);
+  if (petRes.ok) {
+    assert.equal(petRes.relativePath, 'pet/index.html');
+  }
+
+  const assetRes = resolveAxiomProtocolRelativePath('axiom://app/assets/aktiv-v1.png');
+  assert.equal(assetRes.ok, true);
+  if (assetRes.ok) {
+    assert.equal(assetRes.relativePath, 'assets/aktiv-v1.png');
+    assert.equal(assetRes.mimeType, 'image/png');
+  }
+
+  // Reject directory traversal, disallowed hosts, null bytes, and backslash injection
+  assert.equal(resolveAxiomProtocolRelativePath('axiom://app/../package.json').ok, false);
+  assert.equal(resolveAxiomProtocolRelativePath('axiom://app/%2e%2e/secret.txt').ok, false);
+  assert.equal(resolveAxiomProtocolRelativePath('axiom://evil.host/index.html').ok, false);
+  assert.equal(resolveAxiomProtocolRelativePath('https://app/index.html').ok, false);
+  assert.equal(resolveAxiomProtocolRelativePath('axiom://app/assets%5Cevil.png').ok, false);
+  assert.equal(resolveAxiomProtocolRelativePath('axiom://app/index.html%00.png').ok, false);
+  assert.equal(getMimeTypeForPath('kernel.wasm'), 'application/wasm');
+  assert.equal(getMimeTypeForPath('font.woff2'), 'font/woff2');
+});
+
+test('Windows 11 Desktop: JumpList axiom://app/* deep-link parser maps all 4 canonical tasks', () => {
+  assert.deepEqual(parseAxiomDeepLink('axiom://app/command-palette'), {
+    type: 'OPEN_COMMAND_PALETTE',
+  });
+  assert.deepEqual(parseAxiomDeepLink('axiom://app/verify-clipboard'), {
+    type: 'VERIFY_CLIPBOARD',
+  });
+  assert.deepEqual(parseAxiomDeepLink('axiom://app/toggle-pet'), {
+    type: 'TOGGLE_PET_OVERLAY',
+  });
+  assert.deepEqual(parseAxiomDeepLink('axiom://app/qtf-codex'), {
+    type: 'OPEN_QTF_CODEX',
+  });
+
+  // Unknown routes and non-axiom protocols return null
+  assert.equal(parseAxiomDeepLink('axiom://app/unknown-route'), null);
+  assert.equal(parseAxiomDeepLink('https://example.com/command-palette'), null);
+  assert.equal(parseAxiomDeepLink('not a url'), null);
+});
+
+test('Windows 11 Desktop: --smoke-test path validator blocks traversal & non-JSON paths', () => {
+  const valid = validateSmokeTestRelativePath('dist/smoke-report.json');
+  assert.equal(valid.ok, true);
+  if (valid.ok) {
+    assert.deepEqual(valid.normalizedSegments, ['dist', 'smoke-report.json']);
+  }
+
+  assert.equal(validateSmokeTestRelativePath('../escape.json').ok, false);
+  assert.equal(validateSmokeTestRelativePath('/etc/passwd.json').ok, false);
+  assert.equal(validateSmokeTestRelativePath('C:\\Windows\\report.json').ok, false);
+  assert.equal(validateSmokeTestRelativePath('dist/report.exe').ok, false);
+  assert.equal(validateSmokeTestRelativePath('').ok, false);
+});
+
+test('Windows 11 Desktop: Taskbar progress state, NTFS filename sanitizer, and preferences normalizer', () => {
+  assert.deepEqual(
+    computeTaskbarProgressState({
+      status: 'title',
+      clearedCount: 0,
+      totalChapters: 6,
+      tomesCollected: 0,
+      targetTomes: 3,
+      purgesCount: 0,
+      targetPurges: 3,
+    }),
+    { mode: 'none', value: -1 }
+  );
+
+  const midChapter = computeTaskbarProgressState({
+    status: 'playing',
+    clearedCount: 1,
+    totalChapters: 6,
+    tomesCollected: 2,
+    targetTomes: 4,
+    purgesCount: 1,
+    targetPurges: 2,
+  });
+  assert.equal(midChapter.mode, 'normal');
+  assert.equal(midChapter.value, 0.5);
+
+  assert.equal(
+    computeTaskbarProgressState({
+      status: 'paused',
+      clearedCount: 0,
+      totalChapters: 6,
+      tomesCollected: 0,
+      targetTomes: 3,
+      purgesCount: 0,
+      targetPurges: 3,
+    }).mode,
+    'paused'
+  );
+  assert.deepEqual(
+    computeTaskbarProgressState({
+      status: 'gameover',
+      clearedCount: 0,
+      totalChapters: 6,
+      tomesCollected: 0,
+      targetTomes: 3,
+      purgesCount: 0,
+      targetPurges: 3,
+    }),
+    { mode: 'error', value: 1 }
+  );
+
+  assert.equal(
+    sanitizeExportFilename('Chapter 1: <Truth?> | Export*Name.png'),
+    'Chapter-1-Truth-Export-Name.png'
+  );
+  assert.deepEqual(normalizeDesktopPreferences({ lang: 'en', muted: true }), {
+    lang: 'en',
+    minimizeToTray: true,
+    petAlwaysOnTop: true,
+    muted: true,
+  });
+});
+
+test('Windows 11 Desktop: Rust kernel version/ABI 20600 alignment and multi-resolution build/icon.ico integrity', () => {
+  const cargoToml = fs.readFileSync(path.join(process.cwd(), 'rust', 'axiom_kernel', 'Cargo.toml'), 'utf8');
+  const rustLib = fs.readFileSync(path.join(process.cwd(), 'rust', 'axiom_kernel', 'src', 'lib.rs'), 'utf8');
+  assert.match(cargoToml, /version\s*=\s*"2\.6\.0"/);
+  assert.match(rustLib, /pub extern "C" fn get_kernel_abi_version\(\) -> i32 \{\s*20600\s*\}/);
+
+  const icoPath = path.join(process.cwd(), 'build', 'icon.ico');
+  if (fs.existsSync(icoPath)) {
+    const icoBuf = fs.readFileSync(icoPath);
+    // Valid ICO header: reserved=0, type=1 (ICO), imageCount=4 (16, 32, 48, 256)
+    assert.equal(icoBuf.readUInt16LE(0), 0);
+    assert.equal(icoBuf.readUInt16LE(2), 1);
+    assert.equal(icoBuf.readUInt16LE(4), 4);
+    // Verify first embedded frame starts with genuine PNG signature (0x89 P N G)
+    const firstOffset = icoBuf.readUInt32LE(6 + 12);
+    assert.equal(icoBuf[firstOffset], 0x89);
+    assert.equal(icoBuf[firstOffset + 1], 0x50);
+    assert.equal(icoBuf[firstOffset + 2], 0x4e);
+    assert.equal(icoBuf[firstOffset + 3], 0x47);
+  }
+});
+
+
 

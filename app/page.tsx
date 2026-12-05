@@ -7,7 +7,9 @@ import MasterCodexModal from '@/components/MasterCodexModal';
 import OLlamaDesignBookModal from '@/components/OLlamaDesignBookModal';
 import RustSqlD3Modal from '@/components/RustSqlD3Modal';
 import PWAOfflineStatusBar from '@/components/PWAOfflineStatusBar';
-import AxiomResearchCommandModal from '@/components/AxiomResearchCommandModal';
+import AxiomResearchCommandModal, {
+  type ResearchCommandTab,
+} from '@/components/AxiomResearchCommandModal';
 import AxiomTacticalRadar from '@/components/AxiomTacticalRadar';
 import OLlamaPixelCanvas from '@/components/OLlamaPixelCanvas';
 import {
@@ -21,8 +23,27 @@ import {
   type PillarName,
 } from '@/lib/game-rules';
 import type { AppLanguage } from '@/lib/ollama-bible-spec';
-import { insertTelemetryLogRow } from '@/lib/sql-truth-engine';
-import { saveDataToEccSlot } from '@/lib/ecc-storage-vault';
+import {
+  getOfflineSqlDatabase,
+  hydrateOfflineSqlFromDesktop,
+  insertTelemetryLogRow,
+} from '@/lib/sql-truth-engine';
+import {
+  hydrateEccVaultFromDesktop,
+  saveDataToEccSlot,
+} from '@/lib/ecc-storage-vault';
+import { getRustWasmKernel } from '@/lib/rust-wasm-kernel';
+import {
+  computeTaskbarProgressState,
+  desktopNotifySmokeReady,
+  desktopSaveFile,
+  desktopSyncPetState,
+  desktopSyncTaskbarProgress,
+  desktopTogglePetWindow,
+  getDesktopApi,
+  isElectronDesktop,
+  sanitizeExportFilename,
+} from '@/lib/desktop-bridge';
 import { soundSynth } from '@/lib/audio-synth';
 import {
   BookOpen,
@@ -58,6 +79,8 @@ export default function AxiomGameShellPage() {
   const [designBookOpen, setDesignBookOpen] = useState<boolean>(false);
   const [rustSqlD3Open, setRustSqlD3Open] = useState<boolean>(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState<boolean>(false);
+  const [commandPaletteTab, setCommandPaletteTab] = useState<ResearchCommandTab>('palette');
+  const [clipboardClaimText, setClipboardClaimText] = useState<string | null>(null);
   const [petOverlayOpen, setPetOverlayOpen] = useState<boolean>(false);
   const [muted, setMuted] = useState<boolean>(false);
 
@@ -100,6 +123,87 @@ export default function AxiomGameShellPage() {
       document.documentElement.lang = lang;
     }
   }, [lang]);
+
+  const handleTogglePet = useCallback(async () => {
+    if (isElectronDesktop()) {
+      const isNowOpen = await desktopTogglePetWindow();
+      if (typeof isNowOpen === 'boolean') {
+        setPetOverlayOpen(isNowOpen);
+      }
+      return;
+    }
+    setPetOverlayOpen((prev) => !prev);
+  }, []);
+
+  // Hydrate native %APPDATA% persistence, subscribe to Windows 11 OS actions, and emit --smoke-test readiness
+  useEffect(() => {
+    const api = getDesktopApi();
+    if (!api) return;
+
+    let unsubscribed = false;
+    void (async () => {
+      await Promise.all([hydrateOfflineSqlFromDesktop(), hydrateEccVaultFromDesktop()]);
+      if (unsubscribed) return;
+      const kernel = getRustWasmKernel();
+      const db = getOfflineSqlDatabase();
+      desktopNotifySmokeReady({
+        wasmAbi: kernel.get_kernel_abi_version(),
+        canvasReady: Boolean(document.querySelector('canvas')),
+        sqlTableCount: Object.keys(db).length,
+      });
+    })();
+
+    const offActions = api.onUiAction((action) => {
+      if (action.type === 'OPEN_COMMAND_PALETTE') {
+        setCommandPaletteTab('palette');
+        setCommandPaletteOpen(true);
+      } else if (action.type === 'OPEN_QTF_CODEX') {
+        setCommandPaletteTab('qtf_codex');
+        setCommandPaletteOpen(true);
+      } else if (action.type === 'VERIFY_CLIPBOARD') {
+        setClipboardClaimText(action.clipboardText?.trim() || null);
+        setTerminalOpen(true);
+      } else if (action.type === 'TOGGLE_PET_OVERLAY') {
+        void handleTogglePet();
+      }
+    });
+
+    return () => {
+      unsubscribed = true;
+      offActions();
+    };
+  }, [handleTogglePet]);
+
+  // Sync Windows 11 Taskbar progress bar with live campaign & chapter status
+  useEffect(() => {
+    desktopSyncTaskbarProgress(
+      computeTaskbarProgressState({
+        status,
+        clearedCount: clearedChapters.length,
+        totalChapters: CHAPTER_SCENES.length,
+        tomesCollected: snapshot.tomesCollected,
+        targetTomes: snapshot.targetTomes,
+        purgesCount: snapshot.purgesCount,
+        targetPurges: snapshot.targetPurges,
+      })
+    );
+  }, [
+    status,
+    clearedChapters.length,
+    snapshot.tomesCollected,
+    snapshot.targetTomes,
+    snapshot.purgesCount,
+    snapshot.targetPurges,
+  ]);
+
+  // Sync active expression & language to transparent always-on-top o-Llama Desktop Pet window
+  useEffect(() => {
+    desktopSyncPetState({
+      expression,
+      lang,
+      celebrating: verifiedCelebrationCount > 0,
+    });
+  }, [expression, lang, verifiedCelebrationCount]);
 
   // Support ?autostart=1 query param to skip straight to 'playing'
   useEffect(() => {
@@ -185,6 +289,7 @@ export default function AxiomGameShellPage() {
       // Global Windows 11 & Command Palette Shortcuts
       if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyK' || (e.shiftKey && e.code === 'KeyA'))) {
         e.preventDefault();
+        setCommandPaletteTab('palette');
         setCommandPaletteOpen((prev) => !prev);
         return;
       }
@@ -195,7 +300,7 @@ export default function AxiomGameShellPage() {
       }
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.code === 'KeyO') {
         e.preventDefault();
-        setPetOverlayOpen((prev) => !prev);
+        void handleTogglePet();
         return;
       }
 
@@ -250,21 +355,36 @@ export default function AxiomGameShellPage() {
     handleStartGame,
     handleSelectChassis,
     handleToggleMute,
+    handleTogglePet,
   ]);
 
   const currentChapter = CHAPTER_SCENES[chapterIndex] || CHAPTER_SCENES[0];
   const currentExprSpec = EXPRESSIONS[expression] || EXPRESSIONS['EX-01'];
 
-  const handleTake3DScreenshot = useCallback(() => {
+  const handleTake3DScreenshot = useCallback(async () => {
     if (typeof window !== 'undefined') {
       const fn = (window as unknown as { __axiomTakeScreenshot?: () => string | null }).__axiomTakeScreenshot;
       if (fn) {
         const dataUrl = fn();
         if (dataUrl) {
+          const safeChapter = sanitizeExportFilename(currentChapter.chapterLabel, 'Chapter');
+          const filename = `AXIOM7-3D-Screenshot-${safeChapter}-${Date.now()}.png`;
+          if (isElectronDesktop()) {
+            const base64 = dataUrl.replace(/^data:image\/png;base64,/, '');
+            const saveRes = await desktopSaveFile({
+              defaultFilename: filename,
+              mimeType: 'image/png',
+              content: base64,
+              encoding: 'base64',
+            });
+            if (saveRes?.saved) {
+              soundSynth.playTruthVerified(true);
+            }
+            return;
+          }
           const a = document.createElement('a');
           a.href = dataUrl;
-          const safeChapter = currentChapter.chapterLabel.replace(/\s+/g, '-');
-          a.download = `AXIOM7-3D-Screenshot-${safeChapter}-${Date.now()}.png`;
+          a.download = filename;
           a.click();
           soundSynth.playTruthVerified(true);
         }
@@ -801,7 +921,7 @@ export default function AxiomGameShellPage() {
                   tabIndex={-1}
                   onClick={(e) => {
                     e.currentTarget.blur();
-                    setPetOverlayOpen((p) => !p);
+                    void handleTogglePet();
                   }}
                   aria-label="Toggle 73-frame o-Llama Pet Overlay [Ctrl+Shift+O]"
                   className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs font-semibold border transition-colors cursor-pointer ${
@@ -1181,7 +1301,11 @@ export default function AxiomGameShellPage() {
         isOpen={terminalOpen}
         chapterIndex={chapterIndex}
         initialClaimIndex={snapshot.nearbyTomeClaimIndex}
-        onClose={() => setTerminalOpen(false)}
+        initialClaimText={clipboardClaimText}
+        onClose={() => {
+          setTerminalOpen(false);
+          setClipboardClaimText(null);
+        }}
         onVerifiedSuccess={() => {
           setVerifiedCelebrationCount((c) => c + 1);
           setVerifiedClaimsTotal((t) => t + 1);
@@ -1224,6 +1348,7 @@ export default function AxiomGameShellPage() {
         lang={lang}
         activeChassis={chassis}
         activeExpression={expression}
+        initialTab={commandPaletteTab}
         onClose={() => setCommandPaletteOpen(false)}
         onSelectChapter={(idx) => handleStartGame(idx)}
         onSelectChassis={handleSelectChassis}
@@ -1232,8 +1357,8 @@ export default function AxiomGameShellPage() {
         onOpenTruthAnalyzer={() => setTerminalOpen(true)}
       />
 
-      {/* 10. Native Windows 11 Floating 73-Frame o-Llama Pet Overlay [Ctrl+Shift+O] */}
-      {petOverlayOpen && (
+      {/* 10. Floating 73-Frame o-Llama Pet Overlay [Ctrl+Shift+O] (Web fallback; Electron uses transparent OS window) */}
+      {petOverlayOpen && !isElectronDesktop() && (
         <aside
           role="region"
           aria-label="73-frame o-Llama Desktop Companion Pet"

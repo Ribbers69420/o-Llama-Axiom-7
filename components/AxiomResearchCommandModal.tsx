@@ -19,6 +19,7 @@ import {
   WINDOWS_11_JUMPLIST_TASKS,
 } from '@/lib/uqcf-research-codex';
 import { soundSynth } from '@/lib/audio-synth';
+import { desktopSaveFile, isElectronDesktop } from '@/lib/desktop-bridge';
 import {
   Search,
   X,
@@ -35,11 +36,20 @@ import {
   ChevronRight,
 } from 'lucide-react';
 
+export type ResearchCommandTab =
+  | 'palette'
+  | 'bpe_lab'
+  | 'qtf_codex'
+  | 'cii_calc'
+  | 'errata'
+  | 'uaf_export';
+
 interface AxiomResearchCommandModalProps {
   isOpen: boolean;
   lang: AppLanguage;
   activeChassis: ChassisType;
   activeExpression: ExpressionId;
+  initialTab?: ResearchCommandTab;
   onClose: () => void;
   onSelectChapter: (idx: number) => void;
   onSelectChassis: (ch: ChassisType) => void;
@@ -48,19 +58,14 @@ interface AxiomResearchCommandModalProps {
   onOpenTruthAnalyzer?: () => void;
 }
 
-type ActiveTab =
-  | 'palette'
-  | 'bpe_lab'
-  | 'qtf_codex'
-  | 'cii_calc'
-  | 'errata'
-  | 'uaf_export';
+type ActiveTab = ResearchCommandTab;
 
 export default function AxiomResearchCommandModal({
   isOpen,
   lang,
   activeChassis,
   activeExpression,
+  initialTab = 'palette',
   onClose,
   onSelectChapter,
   onSelectChassis,
@@ -71,7 +76,7 @@ export default function AxiomResearchCommandModal({
   const isDa = lang === 'da';
   const dialogRef = useRef<HTMLDialogElement>(null);
 
-  const [activeTab, setActiveTab] = useState<ActiveTab>('palette');
+  const [activeTab, setActiveTab] = useState<ActiveTab>(initialTab);
   const [searchQuery, setSearchQuery] = useState('');
 
   // BPE Lab state
@@ -99,11 +104,12 @@ export default function AxiomResearchCommandModal({
   const [exportedJson, setExportedJson] = useState<string | null>(null);
   const [copiedNotification, setCopiedNotification] = useState(false);
 
-  // Sync native <dialog> element visibility
+  // Sync native <dialog> element visibility & deep-link target tab
   useEffect(() => {
     const dlg = dialogRef.current;
     if (!dlg) return;
     if (isOpen) {
+      queueMicrotask(() => setActiveTab(initialTab));
       if (!dlg.open) {
         dlg.showModal();
       }
@@ -112,7 +118,7 @@ export default function AxiomResearchCommandModal({
         dlg.close();
       }
     }
-  }, [isOpen]);
+  }, [isOpen, initialTab]);
 
   // Handle native cancel (Escape key)
   const handleDialogCancel = (e: React.SyntheticEvent<HTMLDialogElement>) => {
@@ -249,17 +255,31 @@ export default function AxiomResearchCommandModal({
     onClose,
   ]);
 
-  const handleExportUaf = () => {
+  const handleExportUaf = async () => {
     const bundle = buildUafExportPackage(uafProfile);
     const jsonStr = JSON.stringify(bundle, null, 2);
     setExportedJson(jsonStr);
+    const defaultFilename = `AXIOM7-UAF-${uafProfile}-v2.6.0.uaf.json`;
 
-    // Trigger download
+    if (isElectronDesktop()) {
+      const res = await desktopSaveFile({
+        defaultFilename,
+        mimeType: 'application/json',
+        content: jsonStr,
+        encoding: 'utf8',
+      });
+      if (res?.saved) {
+        soundSynth.playTruthVerified(true);
+      }
+      return;
+    }
+
+    // Browser download fallback
     const blob = new Blob([jsonStr], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `AXIOM7-UAF-${uafProfile}-v2.6.0.uaf.json`;
+    a.download = defaultFilename;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     soundSynth.playTruthVerified(true);

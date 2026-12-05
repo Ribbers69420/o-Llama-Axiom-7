@@ -11,6 +11,11 @@ import {
   PRODUCTION_BIBLE_SCENES,
 } from './ollama-bible-spec.ts';
 import { getRustWasmKernel } from './rust-wasm-kernel.ts';
+import {
+  desktopReadVaultFile,
+  desktopWriteVaultFile,
+  isElectronDesktop,
+} from './desktop-bridge.ts';
 
 export interface EpisodeRow {
   episode_id: string;
@@ -347,10 +352,42 @@ export function getOfflineSqlDatabase(): OfflineSqlDatabase {
 
 export function persistOfflineSqlDatabase(): void {
   if (typeof window === 'undefined' || !memoryDb) return;
+  const serialized = JSON.stringify(memoryDb);
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(memoryDb));
+    window.localStorage.setItem(STORAGE_KEY, serialized);
   } catch {
-    // Ignore quota errors
+    // Ignore browser quota errors
+  }
+  if (isElectronDesktop()) {
+    void desktopWriteVaultFile('sql-state.json', serialized);
+  }
+}
+
+/**
+ * Hydrates the SQL database from native Windows %APPDATA% / Portable file storage
+ * when running inside Electron, migrating any prior localStorage state on first boot.
+ */
+export async function hydrateOfflineSqlFromDesktop(): Promise<boolean> {
+  if (!isElectronDesktop()) return false;
+  try {
+    const diskRaw = await desktopReadVaultFile('sql-state.json');
+    if (diskRaw) {
+      const parsed = JSON.parse(diskRaw) as OfflineSqlDatabase;
+      if (
+        parsed &&
+        Array.isArray(parsed.ollama_poses) &&
+        parsed.ollama_poses.length === 14
+      ) {
+        memoryDb = parsed;
+        return true;
+      }
+    }
+    // First-run desktop seed/migration: persist current state to native disk
+    const current = getOfflineSqlDatabase();
+    await desktopWriteVaultFile('sql-state.json', JSON.stringify(current));
+    return true;
+  } catch {
+    return false;
   }
 }
 
