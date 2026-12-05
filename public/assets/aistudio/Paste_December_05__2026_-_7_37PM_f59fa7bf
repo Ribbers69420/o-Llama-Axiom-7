@@ -1,0 +1,432 @@
+Current runner version: '2.338.2'
+Runner Image Provisioner
+Operating System
+Runner Image
+GITHUB_TOKEN Permissions
+Secret source: Actions
+Cache mode: write
+Prepare workflow directory
+Prepare all required actions
+Getting action download info
+Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+Download action repository 'actions/setup-node@v4' (SHA:49933ea5288caeca8642d1e84afbd3f7d6820020)
+Download action repository 'actions/cache@v4' (SHA:0057852bfaa89a56745cba8c7296529d2fc39830)
+Download action repository 'dtolnay/rust-toolchain@stable' (SHA:39008827e6b4319a349e9a42dfc90579dd25f1ca)
+Download action repository 'actions/upload-artifact@v4' (SHA:ea165f8d65b6e75b540449e92b4886f43607fa02)
+Complete job name: build-windows
+5s
+Run actions/checkout@v4
+Syncing repository: Ribbers69420/o-Llama-Axiom-7
+Getting Git version info
+Temporarily overriding HOME='D:\a\_temp\d83b07be-d65b-42c3-9122-c395ff425682' before making global git config changes
+Adding repository directory to the temporary git global config as a safe directory
+"C:\Program Files\Git\bin\git.exe" config --global --add safe.directory D:\a\o-Llama-Axiom-7\o-Llama-Axiom-7
+Deleting the contents of 'D:\a\o-Llama-Axiom-7\o-Llama-Axiom-7'
+Initializing the repository
+Disabling automatic garbage collection
+Setting up auth
+Fetching the repository
+Determining the checkout info
+"C:\Program Files\Git\bin\git.exe" sparse-checkout disable
+"C:\Program Files\Git\bin\git.exe" config --local --unset-all extensions.worktreeConfig
+Checking out the ref
+"C:\Program Files\Git\bin\git.exe" log -1 --format=%H
+5f05d974345f23532469a71420e30914e687b519
+5s
+Run actions/setup-node@v4
+Found in cache @ C:\hostedtoolcache\windows\node\22.23.5\x64
+(node:8628) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+Environment details
+0s
+Run actions/cache@v4
+(node:916) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+Cache not found for input keys: Windows-axiom7-deps-213450b8abcfc5e15b3c7157ec1864a8ee1a77a91bd38c944d6efb596612f5bc, Windows-axiom7-deps-
+9s
+1m 24s
+Run if (Test-Path "package-lock.json") {
+  
+npm warn deprecated inflight@1.0.6: This module is not supported, and leaks memory. Do not use it. Check out lru-cache if you want a good and tested way to coalesce async requests by a key value, which is much more comprehensive and powerful.
+npm warn deprecated glob@7.2.3: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+npm warn deprecated rimraf@2.6.3: Rimraf versions prior to v4 are no longer supported
+npm warn deprecated boolean@3.2.0: Package no longer supported. Contact Support at https://www.npmjs.com/support for more info.
+npm warn deprecated node-domexception@1.0.0: Use your platform's native DOMException instead
+npm warn deprecated json-ptr@3.1.1: Package no longer supported. Contact Support at https://www.npmjs.com/support for more info.
+npm warn deprecated uuid@9.0.1: uuid@10 and below is no longer supported.  For ESM codebases, update to uuid@latest.  For CommonJS codebases, use uuid@11 (but be aware this version will likely be deprecated in 2028).
+npm warn deprecated glob@10.5.0: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+npm warn deprecated glob@10.5.0: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+npm warn deprecated glob@10.5.0: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+npm warn deprecated glob@10.5.0: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+npm warn deprecated eslint@9.39.1: This version is no longer supported. Please see https://eslint.org/version-support for other options.
+added 1238 packages in 1m
+9s
+Run npm test
+  
+> ai-studio-applet@2.6.0 test
+> npx --yes tsx --test lib/game-rules.test.ts
+TAP version 13
+# Subtest: clampDeltaTime caps large delta steps at 0.05s and handles negative/NaN
+ok 1 - clampDeltaTime caps large delta steps at 0.05s and handles negative/NaN
+  ---
+  duration_ms: 1.4664
+  type: 'test'
+  ...
+# Subtest: canonical PIXELVERSE-9 specs include all 8 expressions, 3 chassis, 6 chapters (7 scenes), and 4 hitboxes
+ok 2 - canonical PIXELVERSE-9 specs include all 8 expressions, 3 chassis, 6 chapters (7 scenes), and 4 hitboxes
+  ---
+  duration_ms: 0.9748
+  type: 'test'
+  ...
+# Subtest: calculatePulseDamage respects chassis radius and EX-02 FOCUSED range boost
+ok 3 - calculatePulseDamage respects chassis radius and EX-02 FOCUSED range boost
+  ---
+  duration_ms: 0.2736
+  type: 'test'
+  ...
+# Subtest: checkCircleCollision detects overlapping actors accurately
+ok 4 - checkCircleCollision detects overlapping actors accurately
+  ---
+  duration_ms: 0.1617
+  type: 'test'
+  ...
+# Subtest: stepEnemyAI transitions swarmer into windup telegraph when near player
+ok 5 - stepEnemyAI transitions swarmer into windup telegraph when near player
+  ---
+  duration_ms: 0.5172
+  type: 'test'
+  ...
+# Subtest: checkChapterVictory triggers only when both tome and purge targets are met
+ok 6 - checkChapterVictory triggers only when both tome and purge targets are met
+  ---
+  duration_ms: 0.2057
+  type: 'test'
+  ...
+# Subtest: evaluateTruthClaimDeterministic verifies canonical truths and rejects fallacies
+ok 7 - evaluateTruthClaimDeterministic verifies canonical truths and rejects fallacies
+  ---
+  duration_ms: 0.4989
+  type: 'test'
+  ...
+# Subtest: o-Llama Design Book and Production Bible v1.0 specs contain all 9 sprite rows, 14 o-Llama-Axiom poses, 8 nominal colors, and 1854-coda mirror
+ok 8 - o-Llama Design Book and Production Bible v1.0 specs contain all 9 sprite rows, 14 o-Llama-Axiom poses, 8 nominal colors, and 1854-coda mirror
+  ---
+  duration_ms: 0.1933
+  type: 'test'
+  ...
+# Subtest: Rust/WASM kernel binary instantiates and executes all 4 \#[no_mangle] FFI exports deterministically
+ok 9 - Rust/WASM kernel binary instantiates and executes all 4 \#[no_mangle] FFI exports deterministically
+  ---
+  duration_ms: 4.2637
+  type: 'test'
+  ...
+# Subtest: Offline Relational SQL Engine executes SELECT, WHERE, GROUP BY, SHOW TABLES, and INSERT INTO
+ok 10 - Offline Relational SQL Engine executes SELECT, WHERE, GROUP BY, SHOW TABLES, and INSERT INTO
+  ---
+  duration_ms: 5.5401
+  type: 'test'
+  ...
+# Subtest: ECC Storage & Backup Vault: CRC-32, Hamming(7,4) SEC-DED, fault injection, self-healing, and small/medium dataset saves
+ok 11 - ECC Storage & Backup Vault: CRC-32, Hamming(7,4) SEC-DED, fault injection, self-healing, and small/medium dataset saves
+  ---
+  duration_ms: 51.4108
+  type: 'test'
+  ...
+# Subtest: Telemetry Dashboard & Checkpoint Error Correction / Debugging Session across internal ECC bus
+ok 12 - Telemetry Dashboard & Checkpoint Error Correction / Debugging Session across internal ECC bus
+  ---
+  duration_ms: 5.6915
+  type: 'test'
+  ...
+# Subtest: System & Program Package Manager v2.6.0-stable verifies all 8 subsystems and Rust/WASM ABI 20600
+ok 13 - System & Program Package Manager v2.6.0-stable verifies all 8 subsystems and Rust/WASM ABI 20600
+  ---
+  duration_ms: 5.1154
+  type: 'test'
+  ...
+# Subtest: End-to-End 6-Chapter Campaign Simulation: Title -> Chapter 1..6 -> Victory -> SQL Telemetry -> ECC Vault Checkpoint
+ok 14 - End-to-End 6-Chapter Campaign Simulation: Title -> Chapter 1..6 -> Victory -> SQL Telemetry -> ECC Vault Checkpoint
+  ---
+  duration_ms: 1.9284
+  type: 'test'
+  ...
+# Subtest: Unicode 16.0 Mathematical Alphabets & U+2100 Letterlike Exceptions (ℬ, ℰ, ℱ, ℋ, ℜ, ℚ, ℤ, ℎ) with NFKC normalization
+ok 15 - Unicode 16.0 Mathematical Alphabets & U+2100 Letterlike Exceptions (ℬ, ℰ, ℱ, ℋ, ℜ, ℚ, ℤ, ℎ) with NFKC normalization
+  ---
+  duration_ms: 0.3127
+  type: 'test'
+  ...
+# Subtest: Empirical BPE Token Fertility Lab & Inflation Diagnostics (4.5x to 14.9x) for Qwen2.5 and o200k_base
+ok 16 - Empirical BPE Token Fertility Lab & Inflation Diagnostics (4.5x to 14.9x) for Qwen2.5 and o200k_base
+  ---
+  duration_ms: 0.6766
+  type: 'test'
+  ...
+# Subtest: Quantum Taco Framework QTF v6.0: All 7 Burritos A-G with 70 Canonical Equations (Eq. 01 to 70)
+ok 17 - Quantum Taco Framework QTF v6.0: All 7 Burritos A-G with 70 Canonical Equations (Eq. 01 to 70)
+  ---
+  duration_ms: 0.2353
+  type: 'test'
+  ...
+# Subtest: UltraTaco v5.2 Calibration Information Index (CII = 1 - JSD) and Jensen-Shannon Divergence bounds
+ok 18 - UltraTaco v5.2 Calibration Information Index (CII = 1 - JSD) and Jensen-Shannon Divergence bounds
+  ---
+  duration_ms: 0.3359
+  type: 'test'
+  ...
+# Subtest: Brier Score Proper Scoring Rule (Eq. 67) & Epistemic Calibration Reliability metrics
+ok 19 - Brier Score Proper Scoring Rule (Eq. 67) & Epistemic Calibration Reliability metrics
+  ---
+  duration_ms: 0.3467
+  type: 'test'
+  ...
+# Subtest: Automatic Epistemic Register Tag Classification across [observed], [source-checked], [derived], [unverified], [speculative], [symbolic]
+ok 20 - Automatic Epistemic Register Tag Classification across [observed], [source-checked], [derived], [unverified], [speculative], [symbolic]
+  ---
+  duration_ms: 0.2858
+  type: 'test'
+  ...
+# Subtest: Unified Artifact Framework (UAF v2.4) FIPS 180-4 SHA-256 Content Addressing, Ed25519 Sealing, and Anti-Drift Non-Claims (NC-01..03)
+ok 21 - Unified Artifact Framework (UAF v2.4) FIPS 180-4 SHA-256 Content Addressing, Ed25519 Sealing, and Anti-Drift Non-Claims (NC-01..03)
+  ---
+  duration_ms: 12.2936
+  type: 'test'
+  ...
+# Subtest: Windows 11 Integration Superpowers: axiom://app Protocol, JumpList Tasks, and Smoke-Test Verification
+ok 22 - Windows 11 Integration Superpowers: axiom://app Protocol, JumpList Tasks, and Smoke-Test Verification
+  ---
+  duration_ms: 0.1656
+  type: 'test'
+  ...
+# Subtest: Regression: FIPS 180-4 SHA-256 produces exact NIST test vectors and 64-char hex UAF digests
+ok 23 - Regression: FIPS 180-4 SHA-256 produces exact NIST test vectors and 64-char hex UAF digests
+  ---
+  duration_ms: 12.5888
+  type: 'test'
+  ...
+# Subtest: Regression: verdictToBrierSample calibrates TRUE, FALSE, and UNVERIFIED verdicts accurately without inversion
+ok 24 - Regression: verdictToBrierSample calibrates TRUE, FALSE, and UNVERIFIED verdicts accurately without inversion
+  ---
+  duration_ms: 0.2894
+  type: 'test'
+  ...
+# Subtest: Regression: computeUltraTacoCII sanitizes negative, NaN, and all-zero distribution inputs safely
+ok 25 - Regression: computeUltraTacoCII sanitizes negative, NaN, and all-zero distribution inputs safely
+  ---
+  duration_ms: 0.2604
+  type: 'test'
+  ...
+# Subtest: Regression: ECC bus packet IDs and save slot IDs stay globally unique past 24 packets and middle-slot deletion
+ok 26 - Regression: ECC bus packet IDs and save slot IDs stay globally unique past 24 packets and middle-slot deletion
+  ---
+  duration_ms: 0.5795
+  type: 'test'
+  ...
+# Subtest: Regression: Offline SQL LIKE operator escapes regex metacharacters cleanly
+ok 27 - Regression: Offline SQL LIKE operator escapes regex metacharacters cleanly
+  ---
+  duration_ms: 0.6433
+  type: 'test'
+  ...
+# Subtest: Regression: mapSceneIdToChapterIndex maps all 8 Production Bible scenes to their exact 3D chapter indices
+ok 28 - Regression: mapSceneIdToChapterIndex maps all 8 Production Bible scenes to their exact 3D chapter indices
+  ---
+  duration_ms: 0.3697
+  type: 'test'
+  ...
+# Subtest: Regression: Offline Rust/WASM truth verifier classifies all 6 canonical chapter FALSE claims as FALSE
+ok 29 - Regression: Offline Rust/WASM truth verifier classifies all 6 canonical chapter FALSE claims as FALSE
+  ---
+  duration_ms: 0.2313
+  type: 'test'
+  ...
+# Subtest: Regression: Offline SQL engine supports compound AND WHERE, <> operator, malformed WHERE errors, ORDER BY before projection, LIMIT 0, and explicit INSERT VALUES
+ok 30 - Regression: Offline SQL engine supports compound AND WHERE, <> operator, malformed WHERE errors, ORDER BY before projection, LIMIT 0, and explicit INSERT VALUES
+  ---
+  duration_ms: 0.9804
+  type: 'test'
+  ...
+# Subtest: Windows 11 Desktop: axiom://app protocol path resolver enforces confinement and MIME types
+ok 31 - Windows 11 Desktop: axiom://app protocol path resolver enforces confinement and MIME types
+  ---
+  duration_ms: 0.8216
+  type: 'test'
+  ...
+# Subtest: Windows 11 Desktop: JumpList axiom://app/* deep-link parser maps all 4 canonical tasks
+ok 32 - Windows 11 Desktop: JumpList axiom://app/* deep-link parser maps all 4 canonical tasks
+  ---
+  duration_ms: 0.3499
+  type: 'test'
+  ...
+# Subtest: Windows 11 Desktop: --smoke-test path validator blocks traversal & non-JSON paths
+ok 33 - Windows 11 Desktop: --smoke-test path validator blocks traversal & non-JSON paths
+  ---
+  duration_ms: 0.3718
+  type: 'test'
+  ...
+# Subtest: Windows 11 Desktop: Taskbar progress state, NTFS filename sanitizer, and preferences normalizer
+ok 34 - Windows 11 Desktop: Taskbar progress state, NTFS filename sanitizer, and preferences normalizer
+  ---
+  duration_ms: 0.6807
+  type: 'test'
+  ...
+# Subtest: Windows 11 Desktop: Rust kernel version/ABI 20600 alignment and multi-resolution build/icon.ico integrity
+ok 35 - Windows 11 Desktop: Rust kernel version/ABI 20600 alignment and multi-resolution build/icon.ico integrity
+  ---
+  duration_ms: 0.7391
+  type: 'test'
+  ...
+# Subtest: Regression: Offline SQL engine supports case-insensitive columns, AS aliases, and double-quoted INSERT values
+ok 36 - Regression: Offline SQL engine supports case-insensitive columns, AS aliases, and double-quoted INSERT values
+  ---
+  duration_ms: 0.5914
+  type: 'test'
+  ...
+# Subtest: Regression: ECC Vault rejects non-hex corrupted parity mirrors and aborts restore on dual-surface corruption
+ok 37 - Regression: ECC Vault rejects non-hex corrupted parity mirrors and aborts restore on dual-surface corruption
+  ---
+  duration_ms: 0.2571
+  type: 'test'
+  ...
+1..37
+# tests 37
+# suites 0
+# pass 37
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 572.4926
+9s
+Run cargo build --manifest-path rust/axiom_kernel/Cargo.toml --release --target wasm32-unknown-unknown
+  
+   Compiling axiom_kernel v2.6.0 (D:\a\o-Llama-Axiom-7\o-Llama-Axiom-7\rust\axiom_kernel)
+    Finished `release` profile [optimized] target(s) in 8.55s
+1s
+Run npm run stage:assets
+  
+> ai-studio-applet@2.6.0 stage:assets
+> node scripts/stage-assets.mjs
+================================================================
+  AXIOM-7 · Grundpakke, UQCF & Windows 11 Icon Verifier v2.6.0  
+================================================================
+  ✓ aktiv-v1.png (20876 B) [PNG CRC-32 OK] -> SHA-256: d1b74fe0d66a2f6c7a3cc967d0f8e97a4d0fd9d04323046fbd01b35c820d2f6e
+  ✓ kandidat-v2-rev04.png (65737 B) [PNG CRC-32 OK] -> SHA-256: cb4996eeeccd58cc322a9dc3b216bada884c7ddffb131a02b2058672704dc9de
+  ✓ UQCFAlchemical.woff2 (109 B) -> SHA-256: c85626ee32891b5552567ffe8a8ea88336858296108993cff67d9492b98d3366
+  ✓ UQCFMathGlyphs.woff2 (109 B) -> SHA-256: 5edf5c30f7b238121fde3b62ab714dffc3f39acbb0b201092d8dd69d9e596d0f
+[STAGED] build/icon.ico (Multi-Resolution Windows 11 Icon 16/32/48/256px) -> build\icon.ico
+  ✓ icon.ico (3107 B) [ICO 4-SIZE PNG OK] -> SHA-256: 9826ed8c5b846df955a79b3aa8d13fae43499ba53147004e4cc3baee82737147
+----------------------------------------------------------------
+All 5 Grundpakke sprites, UQCF fonts, and Windows 11 icon staged & verified.
+================================================================
+3m 26s
+Run npm run dist:win
+  
+> ai-studio-applet@2.6.0 dist:win
+> node scripts/build-dist-exe.mjs
+[AXIOM-7 WIN11] 1/5 Staging canonical Grundpakke sprites, fonts & Windows 11 icon.ico...
+================================================================
+  AXIOM-7 · Grundpakke, UQCF & Windows 11 Icon Verifier v2.6.0  
+================================================================
+  ✓ aktiv-v1.png (20876 B) [PNG CRC-32 OK] -> SHA-256: d1b74fe0d66a2f6c7a3cc967d0f8e97a4d0fd9d04323046fbd01b35c820d2f6e
+  ✓ kandidat-v2-rev04.png (65737 B) [PNG CRC-32 OK] -> SHA-256: cb4996eeeccd58cc322a9dc3b216bada884c7ddffb131a02b2058672704dc9de
+  ✓ UQCFAlchemical.woff2 (109 B) -> SHA-256: c85626ee32891b5552567ffe8a8ea88336858296108993cff67d9492b98d3366
+  ✓ UQCFMathGlyphs.woff2 (109 B) -> SHA-256: 5edf5c30f7b238121fde3b62ab714dffc3f39acbb0b201092d8dd69d9e596d0f
+  ✓ icon.ico (3107 B) [ICO 4-SIZE PNG OK] -> SHA-256: 9826ed8c5b846df955a79b3aa8d13fae43499ba53147004e4cc3baee82737147
+----------------------------------------------------------------
+All 5 Grundpakke sprites, UQCF fonts, and Windows 11 icon staged & verified.
+================================================================
+[AXIOM-7 WIN11] 2/5 Exporting Next.js static frontend bundle for axiom://app...
+[AXIOM-7 DESKTOP] Running Next.js static export (AXIOM_DESKTOP_BUILD=1)...
+▲ Next.js 16.5.0 (Turbopack)
+✓ Running next.config.ts took 55ms
+⚠ No build cache found. Please configure build caching for faster rebuilds. Read more: https://nextjs.org/docs/messages/no-cache
+Attention: Next.js now collects completely anonymous telemetry regarding usage.
+This information is used to shape Next.js' roadmap and prioritize features.
+You can learn more, including how to opt-out if you'd not like to participate in this anonymous program, by visiting the following URL:
+https://nextjs.org/telemetry
+  Creating an optimized production build ...
+✓ Compiled successfully in 5.4s
+  Running TypeScript ...
+  We detected TypeScript in your project and reconfigured your tsconfig.json file for you.
+  The following suggested values were added to your tsconfig.json. These values can be changed to fit your project's needs:
+  	- include was updated to add '.next/dev/types/**/*.ts'
+  The following mandatory changes were made to your tsconfig.json:
+  	- jsx was set to react-jsx (next.js uses the React automatic runtime)
+  Finished TypeScript in 6.0s ...
+  Collecting page data using 3 workers ...
+  Generating static pages using 3 workers (0/5) ...
+  Generating static pages using 3 workers (1/5) 
+  Generating static pages using 3 workers (2/5) 
+  Generating static pages using 3 workers (3/5) 
+✓ Generating static pages using 3 workers (5/5) in 391ms
+  Finalizing page optimization ...
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+├ ○ /manifest.webmanifest
+└ ○ /pet
+○  (Static)  prerendered as static content
+[AXIOM-7 DESKTOP] Static export ready: out/index.html & out/pet/index.html verified.
+[AXIOM-7 WIN11] 3/5 Compiling Electron Main & Preload TypeScript (dist-electron/)...
+[AXIOM-7 WIN11] 4/5 Compiling Native Windows x64 .EXE (nsis + portable + dir)...
+  • electron-builder  version=26.18.0 os=10.0.26100
+  • Implicit publishing triggered by CI detection. This behavior will be disabled in electron-builder v27. Please use --publish explicitly.
+  • loaded configuration  file=D:\a\o-Llama-Axiom-7\o-Llama-Axiom-7\electron-builder.yml
+  • packageManager not detected by file, falling back to environment detection  resolvedPackageManager=npm detected=D:\a\o-Llama-Axiom-7\o-Llama-Axiom-7
+  • executing @electron/rebuild  electronVersion=45.6.1 arch=x64 buildFromSource=false workspaceRoot=D:\a\o-Llama-Axiom-7\o-Llama-Axiom-7 projectDir=./ appDir=./
+  • installing native dependencies  arch=x64
+  • completed installing native dependencies
+  • packaging       platform=win32 arch=x64 electron=45.6.1 appOutDir=dist\win-unpacked
+  • downloaded      label=electron progress=100%
+  • downloaded electron zip extracted successfully  output=D:\a\o-Llama-Axiom-7\o-Llama-Axiom-7\dist\win-unpacked
+  • searching for node modules  pm=npm searchDir=D:\a\o-Llama-Axiom-7\o-Llama-Axiom-7
+  • duplicate dependency references  dependencies=["ajv-formats@3.0.1","ajv@8.20.0","http-errors@2.0.1","on-finished@2.4.2","qs@6.16.2","http-errors@2.0.1","iconv-lite@0.4.24","type-is@1.6.18","on-finished@2.4.2","http-errors@2.0.1","on-finished@2.4.2","proxy-addr@2.0.8","qs@6.16.2","http-errors@2.0.1","on-finished@2.4.2","send@0.19.2","mime-types@2.1.35","mime-types@3.0.2","debug@4.4.3","http-errors@2.0.1","on-finished@2.4.2","qs@6.16.2","raw-body@3.0.2","type-is@2.1.0","debug@4.4.3","debug@4.4.3","on-finished@2.4.2","get-intrinsic@1.3.0","call-bind-apply-helpers@1.0.2","call-bind-apply-helpers@1.0.2","es-object-atoms@1.1.2","call-bound@1.0.4","get-intrinsic@1.3.0","side-channel-map@1.0.1","debug@4.4.3","debug@4.4.3","http-errors@2.0.1","mime-types@3.0.2","on-finished@2.4.2","send@1.2.1","mime-types@3.0.2","http-errors@2.0.1","debug@4.4.3","fetch-blob@3.2.0","https-proxy-agent@7.0.6","fetch-blob@3.2.0","formdata-polyfill@4.0.10","ecdsa-sig-formatter@1.0.11","ajv@8.20.0","@emnapi/runtime@1.11.3","browserslist
+  • updating asar integrity executable resource  executablePath=dist\win-unpacked\AXIOM-7 Guardian of Truth.exe
+  • no code signing certificate configured, signing is skipped  path=dist\win-unpacked\AXIOM-7 Guardian of Truth.exe
+  • building        target=nsis file=dist\AXIOM-7-Setup-2.6.0.exe archs=x64 oneClick=false perMachine=false
+  • downloaded      label=7zip-win-x64.tar.gz progress=100%
+  • downloaded      label=nsis-3.0.4.1.7z progress=100%
+  • no code signing certificate configured, signing is skipped  path=C:\Users\RUNNER~1\AppData\Local\Temp\t-XUdYZj\elevate-staging-1\resources\elevate.exe
+  • downloaded      label=nsis-resources-3.4.1.7z progress=100%
+  • no code signing certificate configured, signing is skipped  path=dist\AXIOM-7-Setup-2.6.0.__uninstaller.exe
+  • no code signing certificate configured, signing is skipped  path=dist\AXIOM-7-Setup-2.6.0.exe
+  • building block map  blockMapFile=dist\AXIOM-7-Setup-2.6.0.exe.blockmap
+  • building        target=portable file=dist\AXIOM-7-Guardian-of-Truth-2.6.0-Portable.exe archs=x64
+  • no code signing certificate configured, signing is skipped  path=C:\Users\RUNNER~1\AppData\Local\Temp\t-XUdYZj\elevate-staging-4\resources\elevate.exe
+  • no code signing certificate configured, signing is skipped  path=dist\AXIOM-7-Guardian-of-Truth-2.6.0-Portable.exe
+  ⨯ GitHub Personal Access Token is not set, neither programmatically, nor using env "GH_TOKEN"
+file:///D:/a/o-Llama-Axiom-7/o-Llama-Axiom-7/scripts/build-dist-exe.mjs:37
+    throw new Error(`${label} failed with exit code ${res.status}`);
+          ^
+Error: 4/5 Compiling Native Windows x64 .EXE (nsis + portable + dir) failed with exit code 1
+    at runStep (file:///D:/a/o-Llama-Axiom-7/o-Llama-Axiom-7/scripts/build-dist-exe.mjs:37:11)
+    at file:///D:/a/o-Llama-Axiom-7/o-Llama-Axiom-7/scripts/build-dist-exe.mjs:101:1
+    at ModuleJob.run (node:internal/modules/esm/module_job:343:25)
+    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26)
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)
+Node.js v22.23.5
+Error: Process completed with exit code 1.
+0s
+0s
+0s
+0s
+0s
+2s
+Post job cleanup.
+"C:\Program Files\Git\bin\git.exe" version
+git version 2.56.1.windows.1
+Temporarily overriding HOME='D:\a\_temp\5b843cf7-64e6-483b-b724-a0a811717c98' before making global git config changes
+Adding repository directory to the temporary git global config as a safe directory
+"C:\Program Files\Git\bin\git.exe" config --global --add safe.directory D:\a\o-Llama-Axiom-7\o-Llama-Axiom-7
+"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp core\.sshCommand
+"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\""
+"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+http.https://github.com/.extraheader
+"C:\Program Files\Git\bin\git.exe" config --local --unset-all http.https://github.com/.extraheader
+"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\""
+"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp ^includeIf\.gitdir:
+"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "git config --local --show-origin --name-only --get-regexp remote.origin.url"
+0s
+Cleaning up orphan processes
+Warning: Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

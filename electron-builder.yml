@@ -3,6 +3,7 @@ productName: AXIOM-7 Guardian of Truth
 copyright: Copyright © 2026 PIXELVERSE-9 · AXIOM-7 Foundation
 asar: true
 compression: normal
+publish: null
 
 directories:
   output: dist

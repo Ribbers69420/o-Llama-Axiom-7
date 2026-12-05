@@ -204,9 +204,13 @@ function hasConfiguredGeminiKey(): boolean {
 // ============================================================================
 // 3. Serverless `axiom://app` Protocol Handler (Zero Node HTTP Servers)
 // ============================================================================
+function isPathInsideDir(parentDir: string, candidatePath: string): boolean {
+  const rel = path.relative(path.resolve(parentDir), path.resolve(candidatePath));
+  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+}
+
 function registerAxiomProtocol(): void {
   const outDir = path.resolve(getStaticOutDir());
-  const outPrefix = outDir.endsWith(path.sep) ? outDir : `${outDir}${path.sep}`;
 
   protocol.handle('axiom', async (request) => {
     const resolved = resolveAxiomProtocolRelativePath(request.url);
@@ -227,7 +231,7 @@ function registerAxiomProtocol(): void {
 
     let chosenPath: string | null = null;
     for (const candidate of candidates) {
-      if (!candidate.startsWith(outPrefix)) {
+      if (!isPathInsideDir(outDir, candidate)) {
         return new Response('Forbidden path', { status: 403 });
       }
       try {
@@ -245,7 +249,7 @@ function registerAxiomProtocol(): void {
       // Fallback to root index.html for unknown SPA paths only if not requesting a static asset
       if (!path.basename(resolved.relativePath).includes('.')) {
         const fallbackIndex = path.resolve(outDir, 'index.html');
-        if (fallbackIndex.startsWith(outPrefix) && fs.existsSync(fallbackIndex)) {
+        if (isPathInsideDir(outDir, fallbackIndex) && fs.existsSync(fallbackIndex)) {
           chosenPath = fallbackIndex;
         }
       }
@@ -1070,9 +1074,8 @@ async function finalizeSmokeTest(input: {
   }
 
   const baseDir = process.cwd();
-  const basePrefix = baseDir.endsWith(path.sep) ? baseDir : `${baseDir}${path.sep}`;
   const resolvedReportPath = path.resolve(baseDir, ...validated.normalizedSegments);
-  if (!resolvedReportPath.startsWith(basePrefix)) {
+  if (!isPathInsideDir(baseDir, resolvedReportPath)) {
     console.error('[AXIOM-7 SMOKE] Report path escaped workspace root');
     app.exit(1);
     return;

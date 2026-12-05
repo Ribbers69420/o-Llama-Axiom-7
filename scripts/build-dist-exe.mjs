@@ -95,6 +95,8 @@ const builderArgs = [
   '--x64',
   '--config',
   'electron-builder.yml',
+  '--publish',
+  'never',
   ...(canEditPeResources ? [] : ['-c.win.signAndEditExecutable=false']),
 ];
 

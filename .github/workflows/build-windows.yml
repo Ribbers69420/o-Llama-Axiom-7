@@ -15,6 +15,8 @@ jobs:
   build-windows:
     runs-on: windows-latest
     timeout-minutes: 25
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
 
     steps:
       - name: Checkout repository
@@ -56,6 +58,10 @@ jobs:
       - name: Compile Rust/WASM Truth & Physics Kernel (v2.6.0 / ABI 20600)
         shell: pwsh
         run: |
+          cargo clean --manifest-path rust/axiom_kernel/Cargo.toml
+          if ($LASTEXITCODE -ne 0) {
+            throw "Cargo clean failed with exit code $LASTEXITCODE"
+          }
           cargo build --manifest-path rust/axiom_kernel/Cargo.toml --release --target wasm32-unknown-unknown
           if ($LASTEXITCODE -ne 0) {
             throw "Cargo Rust/WASM build failed with exit code $LASTEXITCODE"
@@ -72,11 +78,12 @@ jobs:
       - name: Run automated Windows --smoke-test harness
         shell: pwsh
         run: |
-          $exe = Join-Path (Get-Location) "dist\win-unpacked\AXIOM-7 Guardian of Truth.exe"
+          $workDir = (Get-Location).Path
+          $exe = Join-Path $workDir "dist\win-unpacked\AXIOM-7 Guardian of Truth.exe"
           if (-not (Test-Path $exe)) {
             throw "Expected unpacked executable not found at $exe"
           }
-          $proc = Start-Process -FilePath $exe -ArgumentList "--smoke-test=dist/smoke-report.json" -Wait -PassThru
+          $proc = Start-Process -FilePath $exe -WorkingDirectory $workDir -ArgumentList "--smoke-test=dist/smoke-report.json" -Wait -PassThru
           if ($proc.ExitCode -ne 0) {
             throw "AXIOM-7 smoke test exited with code $($proc.ExitCode)"
           }

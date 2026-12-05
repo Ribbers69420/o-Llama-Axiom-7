@@ -157,9 +157,12 @@ function hasConfiguredGeminiKey() {
 // ============================================================================
 // 3. Serverless `axiom://app` Protocol Handler (Zero Node HTTP Servers)
 // ============================================================================
+function isPathInsideDir(parentDir, candidatePath) {
+    const rel = node_path_1.default.relative(node_path_1.default.resolve(parentDir), node_path_1.default.resolve(candidatePath));
+    return rel !== '' && !rel.startsWith('..') && !node_path_1.default.isAbsolute(rel);
+}
 function registerAxiomProtocol() {
     const outDir = node_path_1.default.resolve(getStaticOutDir());
-    const outPrefix = outDir.endsWith(node_path_1.default.sep) ? outDir : `${outDir}${node_path_1.default.sep}`;
     electron_1.protocol.handle('axiom', async (request) => {
         const resolved = (0, desktop_bridge_ts_1.resolveAxiomProtocolRelativePath)(request.url);
         if (!resolved.ok) {
@@ -177,7 +180,7 @@ function registerAxiomProtocol() {
         }
         let chosenPath = null;
         for (const candidate of candidates) {
-            if (!candidate.startsWith(outPrefix)) {
+            if (!isPathInsideDir(outDir, candidate)) {
                 return new Response('Forbidden path', { status: 403 });
             }
             try {
@@ -195,7 +198,7 @@ function registerAxiomProtocol() {
             // Fallback to root index.html for unknown SPA paths only if not requesting a static asset
             if (!node_path_1.default.basename(resolved.relativePath).includes('.')) {
                 const fallbackIndex = node_path_1.default.resolve(outDir, 'index.html');
-                if (fallbackIndex.startsWith(outPrefix) && node_fs_1.default.existsSync(fallbackIndex)) {
+                if (isPathInsideDir(outDir, fallbackIndex) && node_fs_1.default.existsSync(fallbackIndex)) {
                     chosenPath = fallbackIndex;
                 }
             }
@@ -959,9 +962,8 @@ async function finalizeSmokeTest(input) {
         return;
     }
     const baseDir = process.cwd();
-    const basePrefix = baseDir.endsWith(node_path_1.default.sep) ? baseDir : `${baseDir}${node_path_1.default.sep}`;
     const resolvedReportPath = node_path_1.default.resolve(baseDir, ...validated.normalizedSegments);
-    if (!resolvedReportPath.startsWith(basePrefix)) {
+    if (!isPathInsideDir(baseDir, resolvedReportPath)) {
         console.error('[AXIOM-7 SMOKE] Report path escaped workspace root');
         electron_1.app.exit(1);
         return;
