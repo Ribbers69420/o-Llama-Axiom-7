@@ -17,7 +17,7 @@ fn panic(_info: &core::panic::PanicInfo) -> ! {
 
 /// Returns the packed semantic version integer for the AXIOM-7 Rust/WASM Kernel:
 /// `20600` = `v2.6.0-stable`.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn get_kernel_abi_version() -> i32 {
     20600
 }
@@ -26,7 +26,7 @@ pub extern "C" fn get_kernel_abi_version() -> i32 {
 /// - `chassis_code`: 0 = Tank, 1 = Monitor Wizard, 2 = Cosmic Being
 /// - `expr_code`: 1..8 (EX-02 = 2 grants +25% scan radius)
 /// - `distance_cm`: distance from AXIOM-7 to anomaly in centimeters
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn compute_pulse_damage(
     chassis_code: i32,
     expr_code: i32,
@@ -63,7 +63,7 @@ pub extern "C" fn compute_pulse_damage(
 
 /// Computes weighted 4-Pillar Truth Confidence score (0..100).
 /// Weights: FACTS (28%), EVIDENCE (27%), DATA (25%), REALITY (20%).
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn verify_claim_confidence(
     facts: i32,
     evidence: i32,
@@ -75,7 +75,7 @@ pub extern "C" fn verify_claim_confidence(
 
 /// Quantizes elapsed milliseconds onto the canonical 24fps stepped grid:
 /// `stepped_ms = ((elapsed_ms * 24) / 1000) * 1000 / 24`
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn quantize_stepped_24fps_ms(elapsed_ms: i32) -> i32 {
     let frame_index = (elapsed_ms * 24) / 1000;
     (frame_index * 1000) / 24
@@ -83,7 +83,7 @@ pub extern "C" fn quantize_stepped_24fps_ms(elapsed_ms: i32) -> i32 {
 
 /// Deterministic spatial circle collision check in fixed-point centimeters.
 /// Returns 1 if `(ax - bx)^2 + (az - bz)^2 <= radius_sum^2`, else 0.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn check_circle_collision_cm(
     ax: i32,
     az: i32,

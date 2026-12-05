@@ -57,6 +57,9 @@ jobs:
         shell: pwsh
         run: |
           cargo build --manifest-path rust/axiom_kernel/Cargo.toml --release --target wasm32-unknown-unknown
+          if ($LASTEXITCODE -ne 0) {
+            throw "Cargo Rust/WASM build failed with exit code $LASTEXITCODE"
+          }
           New-Item -ItemType Directory -Force -Path public/wasm | Out-Null
           Copy-Item rust/axiom_kernel/target/wasm32-unknown-unknown/release/axiom_kernel.wasm public/wasm/axiom_kernel.wasm -Force
 

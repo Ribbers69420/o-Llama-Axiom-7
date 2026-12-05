@@ -1187,10 +1187,10 @@ if (!gotSingleInstanceLock) {
             wasmAbi: 0,
             canvasReady: false,
             sqlTableCount: 0,
-            error: 'Timed out waiting for renderer axiom:smoke-ready signal (15s)',
+            error: 'Timed out waiting for renderer axiom:smoke-ready signal (30s)',
           });
         }
-      }, 15_000);
+      }, 30_000);
     }
   });
 

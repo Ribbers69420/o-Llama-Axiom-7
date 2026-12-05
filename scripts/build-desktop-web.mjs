@@ -59,20 +59,16 @@ try {
     stashed = true;
   }
 
-  const nextBin = path.join(
-    ROOT_DIR,
-    'node_modules',
-    '.bin',
-    process.platform === 'win32' ? 'next.cmd' : 'next'
-  );
-  const cmd = fs.existsSync(nextBin) ? nextBin : 'npx';
-  const args = fs.existsSync(nextBin) ? ['build'] : ['next', 'build'];
+  const nextCli = path.join(ROOT_DIR, 'node_modules', 'next', 'dist', 'bin', 'next');
+  const useDirectNode = fs.existsSync(nextCli);
+  const cmd = useDirectNode ? process.execPath : process.platform === 'win32' ? 'npx.cmd' : 'npx';
+  const args = useDirectNode ? [nextCli, 'build'] : ['next', 'build'];
 
   console.log('[AXIOM-7 DESKTOP] Running Next.js static export (AXIOM_DESKTOP_BUILD=1)...');
   const result = spawnSync(cmd, args, {
     cwd: ROOT_DIR,
     stdio: 'inherit',
-    shell: process.platform === 'win32',
+    shell: !useDirectNode && process.platform === 'win32',
     env: {
       ...process.env,
       NODE_ENV: 'production',
@@ -80,6 +76,9 @@ try {
     },
   });
 
+  if (result.error) {
+    throw result.error;
+  }
   if (result.status !== 0) {
     throw new Error(`Next.js static export failed with exit code ${result.status}`);
   }

@@ -22,14 +22,17 @@ const DIST_DIR = path.join(ROOT_DIR, 'dist');
 const prepareOnly = process.argv.includes('--prepare-only');
 const unpackedOnly = process.argv.includes('--dir-only');
 
-function runStep(label, command, args) {
+function runStep(label, command, args, useShell = false) {
   console.log(`\n[AXIOM-7 WIN11] ${label}...`);
   const res = spawnSync(command, args, {
     cwd: ROOT_DIR,
     stdio: 'inherit',
-    shell: process.platform === 'win32',
+    shell: useShell,
     env: process.env,
   });
+  if (res.error) {
+    throw res.error;
+  }
   if (res.status !== 0) {
     throw new Error(`${label} failed with exit code ${res.status}`);
   }
@@ -56,9 +59,9 @@ function sha256File(filePath) {
   return hash.digest('hex');
 }
 
-const binExt = process.platform === 'win32' ? '.cmd' : '';
-const tscBin = path.join(ROOT_DIR, 'node_modules', '.bin', `tsc${binExt}`);
-const builderBin = path.join(ROOT_DIR, 'node_modules', '.bin', `electron-builder${binExt}`);
+const tscCli = path.join(ROOT_DIR, 'node_modules', 'typescript', 'bin', 'tsc');
+const builderCli = path.join(ROOT_DIR, 'node_modules', 'electron-builder', 'cli.js');
+const npxCmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
 
 runStep('1/5 Staging canonical Grundpakke sprites, fonts & Windows 11 icon.ico', process.execPath, [
   'scripts/stage-assets.mjs',
@@ -70,8 +73,9 @@ runStep('2/5 Exporting Next.js static frontend bundle for axiom://app', process.
 
 runStep(
   '3/5 Compiling Electron Main & Preload TypeScript (dist-electron/)',
-  fs.existsSync(tscBin) ? tscBin : 'npx',
-  fs.existsSync(tscBin) ? ['-p', 'electron/tsconfig.json'] : ['tsc', '-p', 'electron/tsconfig.json']
+  fs.existsSync(tscCli) ? process.execPath : npxCmd,
+  fs.existsSync(tscCli) ? [tscCli, '-p', 'electron/tsconfig.json'] : ['tsc', '-p', 'electron/tsconfig.json'],
+  !fs.existsSync(tscCli) && process.platform === 'win32'
 );
 
 if (prepareOnly) {
@@ -98,8 +102,9 @@ runStep(
   `4/5 Compiling Native Windows x64 .EXE (${targets.join(' + ')})${
     canEditPeResources ? '' : ' [Linux cross-compile mode — NSIS Setup builds on Windows/CI]'
   }`,
-  fs.existsSync(builderBin) ? builderBin : 'npx',
-  fs.existsSync(builderBin) ? builderArgs : ['electron-builder', ...builderArgs]
+  fs.existsSync(builderCli) ? process.execPath : npxCmd,
+  fs.existsSync(builderCli) ? [builderCli, ...builderArgs] : ['electron-builder', ...builderArgs],
+  !fs.existsSync(builderCli) && process.platform === 'win32'
 );
 
 console.log('\n[AXIOM-7 WIN11] 5/5 Verifying PE MZ headers & writing dist/SHA256SUMS.txt...');

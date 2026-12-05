@@ -949,6 +949,8 @@ test('Windows 11 Desktop: Rust kernel version/ABI 20600 alignment and multi-reso
   const rustLib = fs.readFileSync(path.join(process.cwd(), 'rust', 'axiom_kernel', 'src', 'lib.rs'), 'utf8');
   assert.match(cargoToml, /version\s*=\s*"2\.6\.0"/);
   assert.match(rustLib, /pub extern "C" fn get_kernel_abi_version\(\) -> i32 \{\s*20600\s*\}/);
+  assert.equal(rustLib.includes('#[no_mangle]'), false);
+  assert.equal((rustLib.match(/#\[unsafe\(no_mangle\)\]/g) || []).length, 5);
 
   const icoPath = path.join(process.cwd(), 'build', 'icon.ico');
   if (fs.existsSync(icoPath)) {

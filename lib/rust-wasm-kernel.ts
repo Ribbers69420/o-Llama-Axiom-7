@@ -41,12 +41,12 @@ export const RUST_KERNEL_SOURCE = `#![no_std]
 // Crate: rust/axiom_kernel/src/lib.rs · v2.6.0 Stable LTS (Edition 2024, rustc 1.85.0)
 // Target: wasm32-unknown-unknown
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn get_kernel_abi_version() -> i32 {
     20600 // v2.6.0-stable
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn compute_pulse_damage(
     chassis_code: i32,
     expr_code: i32,
@@ -77,7 +77,7 @@ pub extern "C" fn compute_pulse_damage(
     base_damage + ((effective_radius_cm - distance_cm) / 25)
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn verify_claim_confidence(
     facts: i32,
     evidence: i32,
@@ -87,13 +87,13 @@ pub extern "C" fn verify_claim_confidence(
     (facts * 28 + evidence * 27 + data * 25 + reality * 20) / 100
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn quantize_stepped_24fps_ms(elapsed_ms: i32) -> i32 {
     let frame_index = (elapsed_ms * 24) / 1000;
     (frame_index * 1000) / 24
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn check_circle_collision_cm(
     ax: i32, az: i32, bx: i32, bz: i32, radius_sum: i32,
 ) -> i32 {
