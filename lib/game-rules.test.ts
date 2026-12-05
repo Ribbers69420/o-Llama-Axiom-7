@@ -11,6 +11,7 @@ import {
   checkCircleCollision,
   clampDeltaTime,
   evaluateTruthClaimDeterministic,
+  mapSceneIdToChapterIndex,
   stepEnemyAI,
   type EnemyEntity,
 } from './game-rules.ts';
@@ -697,4 +698,85 @@ test('Regression: Offline SQL LIKE operator escapes regex metacharacters cleanly
   assert.equal(resLiteralDot.error, undefined);
   assert.ok(resLiteralDot.rows.every((r) => r.chapter_id === 'Chapter 1'));
 });
+
+test('Regression: mapSceneIdToChapterIndex maps all 8 Production Bible scenes to their exact 3D chapter indices', () => {
+  const expected: Record<string, number> = {
+    '1854': 0,
+    '1856': 0,
+    '1866': 1,
+    '1952': 2,
+    '1852': 3,
+    '1911': 4,
+    '499': 5,
+    '1854-coda': 0,
+  };
+  for (const [sceneId, chapterIdx] of Object.entries(expected)) {
+    assert.equal(
+      mapSceneIdToChapterIndex(sceneId),
+      chapterIdx,
+      `Expected scene ${sceneId} to map to chapter index ${chapterIdx}`
+    );
+  }
+  assert.equal(mapSceneIdToChapterIndex('unknown-scene'), 0);
+});
+
+test('Regression: Offline Rust/WASM truth verifier classifies all 6 canonical chapter FALSE claims as FALSE', () => {
+  for (const ch of CHAPTER_SCENES) {
+    for (const claim of ch.claims) {
+      if (claim.expectedVerdict === 'FALSE') {
+        const res = verifyClaimOfflineWithRustWasm(claim.statement);
+        assert.equal(
+          res.verdict,
+          'FALSE',
+          `Expected offline WASM verifier to flag FALSE claim in ${ch.chapterLabel}: "${claim.statement}"`
+        );
+      }
+    }
+  }
+});
+
+test('Regression: Offline SQL engine supports compound AND WHERE, <> operator, malformed WHERE errors, ORDER BY before projection, LIMIT 0, and explicit INSERT VALUES', () => {
+  // Compound AND + <> operator
+  const compound = executeOfflineSqlQuery(
+    "SELECT title_en, ep_number, chassis FROM episodes WHERE ep_number >= 2 AND chassis <> 'A-Coda' ORDER BY ep_number DESC"
+  );
+  assert.equal(compound.error, undefined);
+  assert.ok(compound.rowCount >= 4);
+  assert.ok(
+    compound.rows.every((r) => Number(r.ep_number) >= 2 && r.chassis !== 'A-Coda')
+  );
+  // Verify descending order was applied properly
+  assert.ok(Number(compound.rows[0].ep_number) >= Number(compound.rows[1].ep_number));
+
+  // ORDER BY on a non-projected column
+  const orderedNonProjected = executeOfflineSqlQuery(
+    'SELECT title_en FROM episodes ORDER BY ep_number DESC LIMIT 2'
+  );
+  assert.equal(orderedNonProjected.error, undefined);
+  assert.equal(orderedNonProjected.rowCount, 2);
+  assert.deepEqual(Object.keys(orderedNonProjected.rows[0]), ['title_en']);
+
+  // LIMIT 0 returns 0 rows cleanly
+  const limitZero = executeOfflineSqlQuery('SELECT * FROM episodes LIMIT 0');
+  assert.equal(limitZero.error, undefined);
+  assert.equal(limitZero.rowCount, 0);
+
+  // Malformed WHERE returns explicit error rather than silently returning unfiltered rows
+  const badWhere = executeOfflineSqlQuery('SELECT * FROM episodes WHERE ??? INVALID SYNTAX');
+  assert.ok(badWhere.error && badWhere.error.length > 0);
+  assert.equal(badWhere.rowCount, 0);
+
+  // Explicit INSERT INTO telemetry_logs (...) VALUES (...)
+  const insertRes = executeOfflineSqlQuery(
+    "INSERT INTO telemetry_logs (chapter_id, chassis, expression_code, pulse_damage, wasm_confidence, fps_quantized_ms, mode) VALUES ('Chapter 5', 'cosmic', 'EX-08', 65, 97, 83, 'ONLINE_SYNC')"
+  );
+  assert.equal(insertRes.error, undefined);
+  assert.equal(insertRes.rowCount, 1);
+  assert.equal(insertRes.rows[0].chapter_id, 'Chapter 5');
+  assert.equal(insertRes.rows[0].chassis, 'cosmic');
+  assert.equal(insertRes.rows[0].expression_code, 'EX-08');
+  assert.equal(insertRes.rows[0].pulse_damage, 65);
+  assert.equal(insertRes.rows[0].mode, 'ONLINE_SYNC');
+});
+
 

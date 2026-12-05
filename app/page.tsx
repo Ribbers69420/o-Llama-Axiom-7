@@ -87,13 +87,19 @@ export default function AxiomGameShellPage() {
 
   const isDa = lang === 'da';
 
-  // Sync game state to document.body.dataset.state for automated verification
+  // Sync game state to document.body.dataset.state and html[lang] for accessibility & verification
   useEffect(() => {
     if (typeof document !== 'undefined') {
       document.body.dataset.state =
         status === 'victory' ? 'gameover' : status;
     }
   }, [status]);
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = lang;
+    }
+  }, [lang]);
 
   // Support ?autostart=1 query param to skip straight to 'playing'
   useEffect(() => {
@@ -257,7 +263,8 @@ export default function AxiomGameShellPage() {
         if (dataUrl) {
           const a = document.createElement('a');
           a.href = dataUrl;
-          a.download = `AXIOM7-3D-Screenshot-${currentChapter.chapterLabel}-${Date.now()}.png`;
+          const safeChapter = currentChapter.chapterLabel.replace(/\s+/g, '-');
+          a.download = `AXIOM7-3D-Screenshot-${safeChapter}-${Date.now()}.png`;
           a.click();
           soundSynth.playTruthVerified(true);
         }
@@ -767,7 +774,9 @@ export default function AxiomGameShellPage() {
                   className="flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-[#1D1438] hover:bg-[#2C1D54] text-[#E040FB] border border-[#E040FB]/60 text-xs font-semibold transition-colors cursor-pointer"
                 >
                   <Command className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Palet [Ctrl+K]</span>
+                  <span className="hidden sm:inline">
+                    {isDa ? 'Palet [Ctrl+K]' : 'Palette [Ctrl+K]'}
+                  </span>
                 </button>
 
                 {/* High-Res 3D Screenshot Export */}
@@ -783,7 +792,7 @@ export default function AxiomGameShellPage() {
                   className="flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-[#162447] hover:bg-[#203364] text-[#00E5FF] border border-slate-700 text-xs font-semibold transition-colors cursor-pointer"
                 >
                   <Camera className="w-3.5 h-3.5" />
-                  <span className="hidden xl:inline">Foto</span>
+                  <span className="hidden xl:inline">{isDa ? 'Foto' : 'Photo'}</span>
                 </button>
 
                 {/* 73-frame o-Llama Pet Overlay Toggle [Ctrl+Shift+O] */}
@@ -802,7 +811,7 @@ export default function AxiomGameShellPage() {
                   }`}
                 >
                   <Smile className="w-3.5 h-3.5" />
-                  <span className="hidden xl:inline">Kæledyr</span>
+                  <span className="hidden xl:inline">{isDa ? 'Kæledyr' : 'Pet'}</span>
                 </button>
 
                 <PWAOfflineStatusBar
@@ -927,9 +936,24 @@ export default function AxiomGameShellPage() {
                 <div className="flex items-center gap-2 flex-wrap">
                   {(
                     [
-                      { id: 'tank', key: '1', label: 'o-Llama Tank', sub: 'Gul + & Gribere' },
-                      { id: 'wizard', key: '2', label: 'Monitor Wizard', sub: 'Forstørrelsesglas' },
-                      { id: 'cosmic', key: '3', label: 'Cosmic Being', sub: '7-Rings Spiral' },
+                      {
+                        id: 'tank',
+                        key: '1',
+                        label: 'o-Llama Tank',
+                        sub: isDa ? 'Gul + & Gribere' : 'Yellow + & Claws',
+                      },
+                      {
+                        id: 'wizard',
+                        key: '2',
+                        label: 'Monitor Wizard',
+                        sub: isDa ? 'Forstørrelsesglas' : 'Magnifying Lens',
+                      },
+                      {
+                        id: 'cosmic',
+                        key: '3',
+                        label: 'Cosmic Being',
+                        sub: isDa ? '7-Rings Spiral' : '7-Ring Spiral',
+                      },
                     ] as const
                   ).map((item) => {
                     const active = chassis === item.id;
@@ -1101,7 +1125,11 @@ export default function AxiomGameShellPage() {
                     <Play className="w-4 h-4 fill-current" />
                     <span>
                       {chapterIndex === CHAPTER_SCENES.length - 1
-                        ? 'New Game+ (Chapter 1)'
+                        ? isDa
+                          ? 'Nyt Spil+ (Kapitel 1)'
+                          : 'New Game+ (Chapter 1)'
+                        : isDa
+                        ? 'Næste Kapitel'
                         : 'Next Chapter'}
                     </span>
                   </button>
@@ -1113,7 +1141,7 @@ export default function AxiomGameShellPage() {
                     className="flex items-center gap-1.5 px-4 py-2.5 rounded font-semibold text-xs uppercase tracking-wider bg-[#10261E] hover:bg-[#17382C] text-[#00E676] border border-[#00E676]/60 cursor-pointer"
                   >
                     <Cpu className="w-3.5 h-3.5" />
-                    <span>Telemetry & ECC [R]</span>
+                    <span>{isDa ? 'Telemetri & ECC [R]' : 'Telemetry & ECC [R]'}</span>
                   </button>
                 </>
               )}
@@ -1125,7 +1153,15 @@ export default function AxiomGameShellPage() {
                 className="flex items-center gap-2 px-4 py-2.5 rounded font-semibold text-xs uppercase tracking-wider bg-[#172342] hover:bg-[#223462] text-white border border-slate-600 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>{status === 'gameover' ? 'Try Again' : 'Restart Chapter'}</span>
+                <span>
+                  {status === 'gameover'
+                    ? isDa
+                      ? 'Prøv Igen'
+                      : 'Try Again'
+                    : isDa
+                    ? 'Genstart Kapitel'
+                    : 'Restart Chapter'}
+                </span>
               </button>
 
               <button
@@ -1133,7 +1169,7 @@ export default function AxiomGameShellPage() {
                 onClick={() => setStatus('title')}
                 className="px-4 py-2.5 rounded font-semibold text-xs uppercase tracking-wider bg-[#101830] hover:bg-[#19254A] text-slate-300 border border-slate-700 cursor-pointer"
               >
-                Title Screen
+                {isDa ? 'Startskærm' : 'Title Screen'}
               </button>
             </div>
           </div>

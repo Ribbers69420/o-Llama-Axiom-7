@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import OLlamaPixelCanvas from '@/components/OLlamaPixelCanvas';
 import {
   NOMINAL_COLORS,
@@ -78,6 +78,7 @@ export default function OLlamaDesignBookModal({
   const [selectedAnimId, setSelectedAnimId] = useState<OLlamaAnimationId>('hvile');
   const [selectedStudyId, setSelectedStudyId] = useState<OLlamaStudyId>('nysgerrig');
   const [showFullSheet, setShowFullSheet] = useState<boolean>(false);
+  const studyRadioRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   if (!isOpen) return null;
 
@@ -89,17 +90,20 @@ export default function OLlamaDesignBookModal({
     OLLAMA_EXPRESSION_STUDIES[0];
 
   const handleStudyKeyDown = (e: React.KeyboardEvent, idx: number) => {
+    let nextIdx: number | null = null;
     if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
       e.preventDefault();
-      const next = OLLAMA_EXPRESSION_STUDIES[(idx + 1) % OLLAMA_EXPRESSION_STUDIES.length];
-      setSelectedStudyId(next.id);
+      nextIdx = (idx + 1) % OLLAMA_EXPRESSION_STUDIES.length;
     } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
       e.preventDefault();
-      const prev =
-        OLLAMA_EXPRESSION_STUDIES[
-          (idx - 1 + OLLAMA_EXPRESSION_STUDIES.length) % OLLAMA_EXPRESSION_STUDIES.length
-        ];
-      setSelectedStudyId(prev.id);
+      nextIdx =
+        (idx - 1 + OLLAMA_EXPRESSION_STUDIES.length) % OLLAMA_EXPRESSION_STUDIES.length;
+    }
+    if (nextIdx !== null) {
+      const target = OLLAMA_EXPRESSION_STUDIES[nextIdx];
+      setSelectedStudyId(target.id);
+      onApplyExpressionTo3D(target.expressionCode, target.id);
+      studyRadioRefs.current[nextIdx]?.focus();
     }
   };
 
@@ -112,6 +116,9 @@ export default function OLlamaDesignBookModal({
           ? 'o-Llama - Axiom · Finpudsning · pixelstil'
           : 'o-Llama - Axiom · Pixel Refinement Design Book'
       }
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
       className="fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-6 bg-[rgba(5,5,16,0.86)] pointer-events-auto"
     >
       <div className="w-full max-w-6xl bg-[#0B1020] border-2 border-[#00E5FF] rounded-lg shadow-2xl overflow-hidden text-white flex flex-col max-h-[90vh]">
@@ -399,9 +406,13 @@ export default function OLlamaDesignBookModal({
                     {OLLAMA_EXPRESSION_STUDIES.map((st, idx) => (
                       <button
                         key={st.id}
+                        ref={(el) => {
+                          studyRadioRefs.current[idx] = el;
+                        }}
                         type="button"
                         role="radio"
                         aria-checked={selectedStudyId === st.id}
+                        tabIndex={selectedStudyId === st.id ? 0 : -1}
                         onKeyDown={(e) => handleStudyKeyDown(e, idx)}
                         onClick={() => {
                           setSelectedStudyId(st.id);

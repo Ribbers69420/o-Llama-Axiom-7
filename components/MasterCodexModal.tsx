@@ -1,17 +1,17 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import OLlamaPixelCanvas from '@/components/OLlamaPixelCanvas';
 import {
   PRODUCTION_BIBLE_SCENES,
   type AppLanguage,
 } from '@/lib/ollama-bible-spec';
 import {
-  CHAPTER_SCENES,
   CHASSIS_SPECS,
   EXPRESSION_LIST,
   HITBOX_SPECS,
   SPRITE_SHEET_ROWS,
+  mapSceneIdToChapterIndex,
   type ChassisType,
   type ExpressionId,
 } from '@/lib/game-rules';
@@ -66,6 +66,15 @@ export default function MasterCodexModal({
   const [simSceneId, setSimSceneId] = useState<string>('1854');
   const [chassisFilter, setChassisFilter] = useState<'ALL' | 'A' | 'B' | 'C'>('ALL');
   const [copiedXml, setCopiedXml] = useState<boolean>(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   if (!isOpen) return null;
 
@@ -85,7 +94,13 @@ export default function MasterCodexModal({
       navigator.clipboard.writeText(MASTER_XML_SCHEMA).catch(() => {});
     }
     setCopiedXml(true);
-    setTimeout(() => setCopiedXml(false), 2000);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopiedXml(false);
+      copyTimerRef.current = null;
+    }, 2000);
   };
 
   return (
@@ -93,6 +108,9 @@ export default function MasterCodexModal({
       role="dialog"
       aria-modal="true"
       aria-label="PRODUCTION BIBLE v1.0 — The Token of Trust"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
       className="fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-6 bg-[rgba(5,5,16,0.86)] pointer-events-auto"
     >
       <div className="w-full max-w-5xl bg-[#0B1020] border-2 border-[#FFD600] rounded-lg shadow-2xl overflow-hidden text-white flex flex-col max-h-[90vh]">
@@ -125,7 +143,11 @@ export default function MasterCodexModal({
         </div>
 
         {/* Navigation Bar */}
-        <div className="flex flex-wrap items-center gap-1.5 px-5 py-2.5 bg-[#080C18] border-b border-slate-800">
+        <div
+          role="tablist"
+          aria-label="Production Bible Sections"
+          className="flex flex-wrap items-center gap-1.5 px-5 py-2.5 bg-[#080C18] border-b border-slate-800"
+        >
           {(
             [
               { id: 'overview', labelDa: 'Overview & Core Arc', labelEn: 'Overview & Core Arc', icon: Shield },
@@ -140,6 +162,8 @@ export default function MasterCodexModal({
               <button
                 key={tab.id}
                 type="button"
+                role="tab"
+                aria-selected={activeTab === tab.id}
                 onClick={() => setActiveTab(tab.id)}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold transition-colors cursor-pointer ${
                   activeTab === tab.id
@@ -338,10 +362,7 @@ export default function MasterCodexModal({
                   <button
                     type="button"
                     onClick={() => {
-                      const idx = Math.min(
-                        CHAPTER_SCENES.length - 1,
-                        Math.max(0, currentSimScene.episodeNum - 1)
-                      );
+                      const idx = mapSceneIdToChapterIndex(currentSimScene.sceneId);
                       onSelectChapter(idx);
                       onClose();
                     }}

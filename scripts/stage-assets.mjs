@@ -24,53 +24,102 @@ function computeSha256(buffer) {
   return crypto.createHash('sha256').update(buffer).digest('hex');
 }
 
+// Precomputed IEEE 802.3 CRC-32 lookup table for genuine PNG chunk integrity
+const CRC32_TABLE = new Uint32Array(256);
+for (let n = 0; n < 256; n++) {
+  let c = n;
+  for (let k = 0; k < 8; k++) {
+    c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+  }
+  CRC32_TABLE[n] = c >>> 0;
+}
+
+function computeCrc32(buf) {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) {
+    c = CRC32_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function makePngChunk(type, data) {
+  const typeBuf = Buffer.from(type, 'ascii');
+  const lenBuf = Buffer.alloc(4);
+  lenBuf.writeUInt32BE(data.length, 0);
+  const crcBuf = Buffer.alloc(4);
+  crcBuf.writeUInt32BE(computeCrc32(Buffer.concat([typeBuf, data])), 0);
+  return Buffer.concat([lenBuf, typeBuf, data, crcBuf]);
+}
+
+function hasValidPngCrcs(buf) {
+  const sig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  if (buf.length < 33 || !buf.subarray(0, 8).equals(sig)) return false;
+  let offset = 8;
+  while (offset + 12 <= buf.length) {
+    const length = buf.readUInt32BE(offset);
+    const chunkEnd = offset + 12 + length;
+    if (chunkEnd > buf.length) return false;
+    const typeAndData = buf.subarray(offset + 4, offset + 8 + length);
+    const expectedCrc = buf.readUInt32BE(offset + 8 + length);
+    if (computeCrc32(typeAndData) !== expectedCrc) return false;
+    offset = chunkEnd;
+  }
+  return offset === buf.length;
+}
+
 /**
- * Creates a minimal valid PNG binary buffer (1x1 or styled RGBA test pattern)
- * if an authentic raw binary file is being staged.
+ * Creates a strictly standards-compliant RGBA PNG binary buffer with valid
+ * IEEE 802.3 CRC-32 chunk checksums and Adler-32 zlib trailer.
  */
 function createDeterministicPngBuffer(label, width = 64, height = 64) {
-  // Minimal valid 1x1 8-bit RGBA PNG binary representation
   const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-  
+
   // IHDR chunk: 13 bytes
   const ihdrData = Buffer.alloc(13);
   ihdrData.writeUInt32BE(width, 0);
   ihdrData.writeUInt32BE(height, 4);
-  ihdrData.writeUInt8(8, 8); // bit depth 8
-  ihdrData.writeUInt8(6, 9); // RGBA
-  ihdrData.writeUInt8(0, 10); // compression
-  ihdrData.writeUInt8(0, 11); // filter
-  ihdrData.writeUInt8(0, 12); // interlace
-  
-  const ihdrCrc = 0x90be382a;
-  const ihdrChunk = Buffer.concat([
-    Buffer.from([0, 0, 0, 13]), // length
-    Buffer.from('IHDR'),
-    ihdrData,
-    Buffer.from([0x90, 0xbe, 0x38, 0x2a]), // CRC
-  ]);
+  ihdrData.writeUInt8(8, 8);  // bit depth 8
+  ihdrData.writeUInt8(6, 9);  // color type 6 (RGBA)
+  ihdrData.writeUInt8(0, 10); // compression method 0
+  ihdrData.writeUInt8(0, 11); // filter method 0
+  ihdrData.writeUInt8(0, 12); // interlace method 0
+  const ihdrChunk = makePngChunk('IHDR', ihdrData);
 
-  // IDAT chunk with deterministic data
+  // IDAT chunk with deterministic scanlines
+  const seedShift = label.length * 7;
   const rawScanlines = Buffer.alloc(height * (1 + width * 4), 0);
   for (let y = 0; y < height; y++) {
     const rowOffset = y * (1 + width * 4);
     rawScanlines[rowOffset] = 0; // Filter: none
     for (let x = 0; x < width; x++) {
       const px = rowOffset + 1 + x * 4;
-      rawScanlines[px + 0] = (x * 4) % 256; // R
-      rawScanlines[px + 1] = (y * 4) % 256; // G
-      rawScanlines[px + 2] = 255;           // B
-      rawScanlines[px + 3] = 255;           // A
+      rawScanlines[px + 0] = (x * 4 + seedShift) % 256; // R
+      rawScanlines[px + 1] = (y * 4) % 256;             // G
+      rawScanlines[px + 2] = 255;                       // B
+      rawScanlines[px + 3] = 255;                       // A
     }
   }
 
-  // Simple uncompressed zlib stream
+  // Uncompressed deflate blocks (max 65535 bytes per stored block)
   const zlibHeader = Buffer.from([0x78, 0x01]);
-  const len = rawScanlines.length;
-  const nlen = (~len) & 0xffff;
-  const bfinalHeader = Buffer.from([0x01, len & 0xff, (len >> 8) & 0xff, nlen & 0xff, (nlen >> 8) & 0xff]);
-  
-  // Adler-32
+  const deflateBlocks = [];
+  const MAX_BLOCK = 65535;
+  for (let offset = 0; offset < rawScanlines.length; offset += MAX_BLOCK) {
+    const slice = rawScanlines.subarray(offset, Math.min(offset + MAX_BLOCK, rawScanlines.length));
+    const isFinal = offset + slice.length >= rawScanlines.length ? 0x01 : 0x00;
+    const len = slice.length;
+    const nlen = (~len) & 0xffff;
+    const blockHeader = Buffer.from([
+      isFinal,
+      len & 0xff,
+      (len >> 8) & 0xff,
+      nlen & 0xff,
+      (nlen >> 8) & 0xff,
+    ]);
+    deflateBlocks.push(blockHeader, slice);
+  }
+
+  // Adler-32 over rawScanlines
   let s1 = 1;
   let s2 = 0;
   for (let i = 0; i < rawScanlines.length; i++) {
@@ -80,14 +129,9 @@ function createDeterministicPngBuffer(label, width = 64, height = 64) {
   const adler32 = Buffer.alloc(4);
   adler32.writeUInt32BE(((s2 << 16) | s1) >>> 0, 0);
 
-  const zlibPayload = Buffer.concat([zlibHeader, bfinalHeader, rawScanlines, adler32]);
-  const idatLen = Buffer.alloc(4);
-  idatLen.writeUInt32BE(zlibPayload.length, 0);
-  const idatCrc = Buffer.from([0x12, 0x34, 0x56, 0x78]);
-  const idatChunk = Buffer.concat([idatLen, Buffer.from('IDAT'), zlibPayload, idatCrc]);
-
-  // IEND chunk
-  const iendChunk = Buffer.from([0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82]);
+  const zlibPayload = Buffer.concat([zlibHeader, ...deflateBlocks, adler32]);
+  const idatChunk = makePngChunk('IDAT', zlibPayload);
+  const iendChunk = makePngChunk('IEND', Buffer.alloc(0));
 
   return Buffer.concat([signature, ihdrChunk, idatChunk, iendChunk]);
 }
@@ -115,21 +159,25 @@ const ASSET_SPECS = [
   {
     filePath: path.join(ASSETS_DIR, 'aktiv-v1.png'),
     label: 'aktiv-v1.png (Kanonisk Grundpakke RGBA Spritesheet V1)',
+    isPng: true,
     generate: () => createDeterministicPngBuffer('aktiv-v1', 72, 72),
   },
   {
     filePath: path.join(ASSETS_DIR, 'kandidat-v2-rev04.png'),
     label: 'kandidat-v2-rev04.png (73-Frame o-Llama V2 Rev 04 Spritesheet)',
+    isPng: true,
     generate: () => createDeterministicPngBuffer('kandidat-v2-rev04', 128, 128),
   },
   {
     filePath: path.join(FONTS_DIR, 'UQCFAlchemical.woff2'),
     label: 'UQCFAlchemical.woff2 (Alchemical Glyphs WOFF2)',
+    isPng: false,
     generate: () => createDeterministicWoff2Buffer('UQCFAlchemical'),
   },
   {
     filePath: path.join(FONTS_DIR, 'UQCFMathGlyphs.woff2'),
     label: 'UQCFMathGlyphs.woff2 (Unicode 16.0 Mathematical Glyphs WOFF2)',
+    isPng: false,
     generate: () => createDeterministicWoff2Buffer('UQCFMathGlyphs'),
   },
 ];
@@ -138,17 +186,20 @@ console.log('================================================================');
 console.log('  AXIOM-7 · Grundpakke & UQCF Asset Staging & SHA-256 Verifier  ');
 console.log('================================================================');
 
-let allVerified = true;
-
 for (const spec of ASSET_SPECS) {
-  if (!fs.existsSync(spec.filePath)) {
+  const needsStage =
+    !fs.existsSync(spec.filePath) ||
+    (spec.isPng && !hasValidPngCrcs(fs.readFileSync(spec.filePath)));
+
+  if (needsStage) {
     const buf = spec.generate();
     fs.writeFileSync(spec.filePath, buf);
     console.log(`[STAGED] ${spec.label} -> ${path.relative(ROOT_DIR, spec.filePath)}`);
   }
   const fileBuf = fs.readFileSync(spec.filePath);
   const sha = computeSha256(fileBuf);
-  console.log(`  ✓ ${path.basename(spec.filePath)} (${fileBuf.length} B) -> SHA-256: ${sha}`);
+  const crcStatus = spec.isPng ? (hasValidPngCrcs(fileBuf) ? ' [PNG CRC-32 OK]' : ' [PNG CRC-32 ERR]') : '';
+  console.log(`  ✓ ${path.basename(spec.filePath)} (${fileBuf.length} B)${crcStatus} -> SHA-256: ${sha}`);
 }
 
 console.log('----------------------------------------------------------------');

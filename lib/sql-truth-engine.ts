@@ -481,17 +481,51 @@ export function executeOfflineSqlQuery(rawSql: string): SqlQueryResult {
       };
     }
 
-    // Handle INSERT INTO telemetry_logs
+    // Handle INSERT INTO telemetry_logs [VALUES (...)]
     if (/^INSERT\s+INTO\s+telemetry_logs/i.test(sql)) {
       const kernel = getRustWasmKernel();
+      let chapter_id = 'Chapter 4';
+      let chassis = 'tank';
+      let expression_code = 'EX-07';
+      let pulse_damage = kernel.compute_pulse_damage(0, 7, 195);
+      let wasm_confidence = kernel.verify_claim_confidence(98, 97, 99, 96);
+      let fps_quantized_ms = kernel.quantize_stepped_24fps_ms(333);
+      let mode: 'OFFLINE_WASM' | 'ONLINE_SYNC' | 'ECC_CHECKPOINT' = 'OFFLINE_WASM';
+
+      const valuesMatch = sql.match(/VALUES\s*\(([\s\S]+)\)\s*$/i);
+      if (valuesMatch) {
+        const rawVals = valuesMatch[1]
+          .split(',')
+          .map((v) => v.trim().replace(/^'|'$/g, ''));
+        if (rawVals[0]) chapter_id = rawVals[0];
+        if (rawVals[1]) chassis = rawVals[1];
+        if (rawVals[2]) expression_code = rawVals[2];
+        if (rawVals[3] !== undefined && Number.isFinite(Number(rawVals[3]))) {
+          pulse_damage = Number(rawVals[3]);
+        }
+        if (rawVals[4] !== undefined && Number.isFinite(Number(rawVals[4]))) {
+          wasm_confidence = Number(rawVals[4]);
+        }
+        if (rawVals[5] !== undefined && Number.isFinite(Number(rawVals[5]))) {
+          fps_quantized_ms = Number(rawVals[5]);
+        }
+        if (
+          rawVals[6] === 'OFFLINE_WASM' ||
+          rawVals[6] === 'ONLINE_SYNC' ||
+          rawVals[6] === 'ECC_CHECKPOINT'
+        ) {
+          mode = rawVals[6];
+        }
+      }
+
       const inserted = insertTelemetryLogRow({
-        chapter_id: 'Chapter 4',
-        chassis: 'tank',
-        expression_code: 'EX-07',
-        pulse_damage: kernel.compute_pulse_damage(0, 7, 195),
-        wasm_confidence: kernel.verify_claim_confidence(98, 97, 99, 96),
-        fps_quantized_ms: kernel.quantize_stepped_24fps_ms(333),
-        mode: 'OFFLINE_WASM',
+        chapter_id,
+        chassis,
+        expression_code,
+        pulse_damage,
+        wasm_confidence,
+        fps_quantized_ms,
+        mode,
       });
       return {
         sql,
@@ -560,12 +594,33 @@ export function executeOfflineSqlQuery(rawSql: string): SqlQueryResult {
       ...(r as unknown as Record<string, string | number>),
     }));
 
-    // Apply WHERE filter if present
+    // Apply WHERE filter (supports single or AND-joined predicates, != / <>, negative numbers, LIKE)
     if (whereClause) {
-      const condMatch = whereClause
+      const predicates = whereClause
         .trim()
-        .match(/^([a-zA-Z0-9_]+)\s*(=|!=|>=|<=|>|<|LIKE)\s*('[^']*'|[\d.]+)$/i);
-      if (condMatch) {
+        .split(/\s+AND\s+/i)
+        .map((p) => p.trim())
+        .filter(Boolean);
+
+      for (const pred of predicates) {
+        const condMatch = pred.match(
+          /^([a-zA-Z0-9_]+)\s*(=|!=|<>|>=|<=|>|<|LIKE)\s*('[^']*'|-?\d+(?:\.\d+)?)$/i
+        );
+        if (!condMatch) {
+          return {
+            sql,
+            columns: ['error'],
+            rows: [
+              {
+                error: `Invalid WHERE predicate '${pred}'. Expected: <column> (=|!=|<>|>|<|>=|<=|LIKE) <'value'|number>`,
+              },
+            ],
+            rowCount: 0,
+            executionTimeMs: 0.1,
+            error: `Invalid WHERE predicate: ${pred}`,
+          };
+        }
+
         const [, col, op, valRaw] = condMatch;
         const cleanVal =
           valRaw.startsWith("'") && valRaw.endsWith("'")
@@ -578,7 +633,7 @@ export function executeOfflineSqlQuery(rawSql: string): SqlQueryResult {
           const upperOp = op.toUpperCase();
           if (upperOp === '=')
             return String(cell).toLowerCase() === String(cleanVal).toLowerCase();
-          if (upperOp === '!=')
+          if (upperOp === '!=' || upperOp === '<>')
             return String(cell).toLowerCase() !== String(cleanVal).toLowerCase();
           if (upperOp === '>') return Number(cell) > Number(cleanVal);
           if (upperOp === '<') return Number(cell) < Number(cleanVal);
@@ -593,6 +648,19 @@ export function executeOfflineSqlQuery(rawSql: string): SqlQueryResult {
         });
       }
     }
+
+    const sortRows = (rows: Record<string, string | number>[]) => {
+      if (!orderByCol) return rows;
+      const dir = (orderDirRaw || 'ASC').toUpperCase() === 'DESC' ? -1 : 1;
+      return rows.sort((a, b) => {
+        const va = a[orderByCol];
+        const vb = b[orderByCol];
+        if (typeof va === 'number' && typeof vb === 'number') {
+          return (va - vb) * dir;
+        }
+        return String(va ?? '').localeCompare(String(vb ?? '')) * dir;
+      });
+    };
 
     // Apply GROUP BY if present
     if (groupByClause) {
@@ -632,37 +700,28 @@ export function executeOfflineSqlQuery(rawSql: string): SqlQueryResult {
         }
         aggregatedRows.push(outRow);
       });
-      workingRows = aggregatedRows;
-    } else if (selectClause.trim() !== '*') {
-      const requestedCols = selectClause.split(',').map((c) => c.trim());
-      workingRows = workingRows.map((row) => {
-        const projected: Record<string, string | number> = {};
-        for (const col of requestedCols) {
-          if (col in row) {
-            projected[col] = row[col];
+      workingRows = sortRows(aggregatedRows);
+    } else {
+      // Sort before column projection so ORDER BY works even on non-projected columns
+      workingRows = sortRows(workingRows);
+      if (selectClause.trim() !== '*') {
+        const requestedCols = selectClause.split(',').map((c) => c.trim());
+        workingRows = workingRows.map((row) => {
+          const projected: Record<string, string | number> = {};
+          for (const col of requestedCols) {
+            if (col in row) {
+              projected[col] = row[col];
+            }
           }
-        }
-        return projected;
-      });
+          return projected;
+        });
+      }
     }
 
-    // Apply ORDER BY
-    if (orderByCol) {
-      const dir = (orderDirRaw || 'ASC').toUpperCase() === 'DESC' ? -1 : 1;
-      workingRows.sort((a, b) => {
-        const va = a[orderByCol];
-        const vb = b[orderByCol];
-        if (typeof va === 'number' && typeof vb === 'number') {
-          return (va - vb) * dir;
-        }
-        return String(va ?? '').localeCompare(String(vb ?? '')) * dir;
-      });
-    }
-
-    // Apply LIMIT
-    if (limitRaw) {
+    // Apply LIMIT (supports LIMIT 0)
+    if (limitRaw !== undefined) {
       const lim = parseInt(limitRaw, 10);
-      if (!Number.isNaN(lim) && lim > 0) {
+      if (!Number.isNaN(lim) && lim >= 0) {
         workingRows = workingRows.slice(0, lim);
       }
     }

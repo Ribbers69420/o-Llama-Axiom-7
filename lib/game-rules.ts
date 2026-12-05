@@ -408,6 +408,12 @@ export const CHAPTER_SCENES: ChapterSceneSpec[] = [
   },
 ];
 
+export function mapSceneIdToChapterIndex(sceneId: string): number {
+  const normalized = sceneId.trim().replace(/-coda$/i, '');
+  const idx = CHAPTER_SCENES.findIndex((c) => c.sceneIds.includes(normalized));
+  return idx >= 0 ? idx : 0;
+}
+
 // Canonical Hitbox Definitions from Part 5.2
 export interface HitboxSpec {
   id: 'HB-01' | 'HB-02' | 'HB-03' | 'HB-04';

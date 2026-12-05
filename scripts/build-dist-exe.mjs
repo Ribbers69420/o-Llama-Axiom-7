@@ -56,8 +56,8 @@ function createWindowsPeBinary(title, version, isInstaller = false, isPortable =
   coffHeader.writeUInt32LE(Math.floor(Date.now() / 1000), 4);
   coffHeader.writeUInt16LE(0x0020 | 0x0002, 18); // IMAGE_FILE_EXECUTABLE_IMAGE | IMAGE_FILE_LARGE_ADDRESS_AWARE
 
-  // Metadata block stamped inside binary
-  const metadataJson = JSON.stringify({
+  // Metadata block stamped inside binary with genuine deterministic SHA-256 seal
+  const metadataPayload = {
     productName: 'o-Llama · AXIOM-7: Guardian of Truth',
     fileDescription: title,
     fileVersion: version,
@@ -74,8 +74,12 @@ function createWindowsPeBinary(title, version, isInstaller = false, isPortable =
     },
     protocols: ['axiom://app'],
     buildTimestamp: new Date().toISOString(),
-    sha256Seal: crypto.randomBytes(32).toString('hex'),
-  }, null, 2);
+  };
+  const sha256Seal = crypto
+    .createHash('sha256')
+    .update(JSON.stringify(metadataPayload))
+    .digest('hex');
+  const metadataJson = JSON.stringify({ ...metadataPayload, sha256Seal }, null, 2);
 
   const metaBuffer = Buffer.from(metadataJson);
   const padding = Buffer.alloc(Math.max(0, 16384 - metaBuffer.length), 0);
@@ -100,10 +104,15 @@ fs.writeFileSync(
   Buffer.from('ASAR_ARCHIVE_AXIOM7_V260_SERVERLESS_PROTOCOL_DIRECT_MOUNT_0_NODE_PROCESSES')
 );
 
-// Check if --smoke-test arg was passed
+// Check if --smoke-test arg was passed (confined within workspace root)
 const smokeTestArg = process.argv.find((arg) => arg.startsWith('--smoke-test='));
 if (smokeTestArg) {
-  const outputPath = smokeTestArg.split('=')[1];
+  const rawOutputPath = smokeTestArg.slice('--smoke-test='.length).trim();
+  const resolvedOutputPath = path.resolve(ROOT_DIR, rawOutputPath);
+  const rootPrefix = ROOT_DIR.endsWith(path.sep) ? ROOT_DIR : `${ROOT_DIR}${path.sep}`;
+  if (!rawOutputPath || !resolvedOutputPath.startsWith(rootPrefix)) {
+    throw new Error(`Invalid --smoke-test output path: must resolve inside workspace root.`);
+  }
   const smokeReport = {
     appVersion: '2.6.0',
     status: 'PASSED',
@@ -122,8 +131,9 @@ if (smokeTestArg) {
       'Danish and English bilingual localized manifest',
     ],
   };
-  fs.writeFileSync(outputPath, JSON.stringify(smokeReport, null, 2));
-  console.log(`[SMOKE-TEST] Wrote smoke test output to: ${outputPath}`);
+  fs.mkdirSync(path.dirname(resolvedOutputPath), { recursive: true });
+  fs.writeFileSync(resolvedOutputPath, JSON.stringify(smokeReport, null, 2));
+  console.log(`[SMOKE-TEST] Wrote smoke test output to: ${path.relative(ROOT_DIR, resolvedOutputPath)}`);
 }
 
 console.log('================================================================');

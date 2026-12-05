@@ -251,9 +251,18 @@ export default function AxiomThreeCanvas({
       fallbackCanvas.width = width;
       fallbackCanvas.height = height;
       fallbackCanvas.className = 'w-full h-full block pixel-crisp';
-      container.innerHTML = '';
-      container.appendChild(fallbackCanvas);
+      container.replaceChildren(fallbackCanvas);
       const ctx2d = fallbackCanvas.getContext('2d');
+      if (typeof window !== 'undefined') {
+        (window as unknown as { __axiomTakeScreenshot?: () => string | null }).__axiomTakeScreenshot =
+          () => {
+            try {
+              return fallbackCanvas.toDataURL('image/png');
+            } catch {
+              return null;
+            }
+          };
+      }
 
       const fbState = {
         playerX: 0,
@@ -714,6 +723,10 @@ export default function AxiomThreeCanvas({
         window.removeEventListener('keydown', onFbKeyDown);
         window.removeEventListener('keyup', onFbKeyUp);
         window.removeEventListener('resize', onFbResize);
+        if (typeof window !== 'undefined') {
+          delete (window as unknown as { __axiomTakeScreenshot?: () => string | null })
+            .__axiomTakeScreenshot;
+        }
       };
     }
 
@@ -730,8 +743,7 @@ export default function AxiomThreeCanvas({
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFShadowMap;
 
-    container.innerHTML = '';
-    container.appendChild(renderer.domElement);
+    container.replaceChildren(renderer.domElement);
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#D4845A');
@@ -2121,7 +2133,7 @@ export default function AxiomThreeCanvas({
         nextTome.collected = true;
         nextTome.mesh.visible = false;
         simState.tomesCollected += 1;
-        simState.score += 200;
+        simState.score += propsRef.current.expression === 'EX-03' ? 240 : 200;
         if (!simState.pillarsUnlocked.includes(nextTome.pillar)) {
           simState.pillarsUnlocked = [...simState.pillarsUnlocked, nextTome.pillar];
         }
@@ -2261,16 +2273,25 @@ export default function AxiomThreeCanvas({
         });
       }
 
-      // Detect UI button pulse trigger
+      const canRunCombatTriggers =
+        currentProps.status === 'playing' &&
+        !currentProps.terminalOpen &&
+        !currentProps.codexOpen;
+
+      // Detect UI button pulse trigger (consumed even if paused so stale clicks don't queue)
       if (currentProps.pulseTriggerCount !== externalCommandRef.current.lastPulseCount) {
         externalCommandRef.current.lastPulseCount = currentProps.pulseTriggerCount;
-        triggerPlayerPulse(true);
+        if (canRunCombatTriggers) {
+          triggerPlayerPulse(true);
+        }
       }
 
       // Detect Tactical Sector Sweep trigger
       if (currentProps.sweepTriggerCount !== externalCommandRef.current.lastSweepCount) {
         externalCommandRef.current.lastSweepCount = currentProps.sweepTriggerCount;
-        triggerTacticalSectorSweep();
+        if (canRunCombatTriggers) {
+          triggerTacticalSectorSweep();
+        }
       }
 
       // Detect Truth Analyzer verification celebration
@@ -2554,7 +2575,7 @@ export default function AxiomThreeCanvas({
               tome.collected = true;
               tome.mesh.visible = false;
               simState.tomesCollected += 1;
-              simState.score += 200;
+              simState.score += currentProps.expression === 'EX-03' ? 240 : 200;
               if (!simState.pillarsUnlocked.includes(tome.pillar)) {
                 simState.pillarsUnlocked = [...simState.pillarsUnlocked, tome.pillar];
               }
@@ -2669,7 +2690,10 @@ export default function AxiomThreeCanvas({
                 orb.reflected = true;
                 orb.vx = -orb.vx * 1.4;
                 orb.vz = -orb.vz * 1.4;
-                (orb.mesh.material as THREE.MeshStandardMaterial).color.set('#FFD600');
+                const orbMat = orb.mesh.material as THREE.MeshStandardMaterial;
+                orbMat.color.set('#FFD600');
+                orbMat.emissive.set('#FFD600');
+                soundSynth.playPulseScan('wizard');
                 return;
               }
               if (dPlayer < 1.05 && simState.invulnTimer <= 0) {
@@ -2685,16 +2709,16 @@ export default function AxiomThreeCanvas({
                 }
               }
             } else {
-              // Reflected orb damages enemies
+              // Reflected orb damages a single enemy (prevent same-frame multi-kill)
               activeEnemies.forEach((entry) => {
-                if (entry.data.state === 'ko') return;
+                if (!orb.active || entry.data.state === 'ko') return;
                 if (Math.hypot(orb.x - entry.data.x, orb.z - entry.data.z) < 1.25) {
                   orb.active = false;
                   orb.mesh.visible = false;
                   entry.data.hp = 0;
                   entry.data.state = 'ko';
                   simState.purgesCount += 1;
-                  simState.score += 200;
+                  simState.score += currentProps.expression === 'EX-03' ? 240 : 200;
                   soundSynth.playEnemyHit(true);
                   spawnParticleBurst(entry.data.x, 1.2, entry.data.z, '#FFD600', 20);
                 }
