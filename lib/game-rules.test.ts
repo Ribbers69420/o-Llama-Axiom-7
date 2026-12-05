@@ -663,7 +663,7 @@ test('Regression: ECC bus packet IDs and save slot IDs stay globally unique past
   const seenPacketIds = new Set<string>();
   for (let i = 0; i < 30; i++) {
     const pkt = transmitInternalDataPacket({
-      channel: 'TELEMETRY_SYNC',
+      channel: 'TELEMETRY_STREAM',
       sourceModule: 'TEST',
       destinationModule: 'VAULT',
       chapterId: 'Chapter 1',
@@ -782,9 +782,11 @@ test('Regression: Offline SQL engine supports compound AND WHERE, <> operator, m
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  clampWindowOpacity,
   computeTaskbarProgressState,
   getMimeTypeForPath,
   normalizeDesktopPreferences,
+  normalizeDesktopWindowState,
   parseAxiomDeepLink,
   resolveAxiomProtocolRelativePath,
   sanitizeExportFilename,
@@ -912,12 +914,34 @@ test('Windows 11 Desktop: Taskbar progress state, NTFS filename sanitizer, and p
     sanitizeExportFilename('Chapter 1: <Truth?> | Export*Name.png'),
     'Chapter-1-Truth-Export-Name.png'
   );
-  assert.deepEqual(normalizeDesktopPreferences({ lang: 'en', muted: true }), {
+  assert.deepEqual(normalizeDesktopPreferences({ lang: 'en', muted: true, transparent: true, opacity: 0.2 }), {
     lang: 'en',
     minimizeToTray: true,
     petAlwaysOnTop: true,
     muted: true,
+    borderless: true,
+    transparent: true,
+    opacity: 0.45,
+    alwaysOnTop: false,
   });
+
+  const normWin = normalizeDesktopWindowState({
+    borderless: true,
+    transparent: true,
+    opacity: 0.85,
+    alwaysOnTop: true,
+  });
+  assert.deepEqual(normWin, {
+    borderless: true,
+    transparent: true,
+    opacity: 0.85,
+    alwaysOnTop: true,
+    maximized: false,
+    fullscreen: false,
+  });
+  assert.equal(clampWindowOpacity(0.1), 0.45);
+  assert.equal(clampWindowOpacity(1.9), 1);
+  assert.equal(clampWindowOpacity(Number.NaN), 1);
 });
 
 test('Windows 11 Desktop: Rust kernel version/ABI 20600 alignment and multi-resolution build/icon.ico integrity', () => {
@@ -940,6 +964,57 @@ test('Windows 11 Desktop: Rust kernel version/ABI 20600 alignment and multi-reso
     assert.equal(icoBuf[firstOffset + 2], 0x4e);
     assert.equal(icoBuf[firstOffset + 3], 0x47);
   }
+});
+
+test('Regression: Offline SQL engine supports case-insensitive columns, AS aliases, and double-quoted INSERT values', () => {
+  const upperRes = executeOfflineSqlQuery(
+    "SELECT CLAIM_ID AS id, PILLAR, CONFIDENCE FROM truth_claims WHERE VERDICT = 'TRUE' ORDER BY CONFIDENCE DESC LIMIT 3"
+  );
+  assert.equal(upperRes.error, undefined);
+  assert.equal(upperRes.rowCount, 3);
+  assert.ok(upperRes.rows[0].id);
+  assert.ok(upperRes.rows[0].pillar);
+  assert.ok(typeof upperRes.rows[0].confidence === 'number');
+
+  const groupRes = executeOfflineSqlQuery(
+    'SELECT PILLAR AS p, COUNT(*) AS cnt, AVG(CONFIDENCE) AS avg_c FROM truth_claims GROUP BY PILLAR ORDER BY AVG_C DESC'
+  );
+  assert.equal(groupRes.error, undefined);
+  assert.equal(groupRes.rowCount, 4);
+  assert.ok(typeof groupRes.rows[0].avg_c === 'number');
+
+  const insertRes = executeOfflineSqlQuery(
+    'INSERT INTO telemetry_logs VALUES ("Chapter 2", "wizard", "EX-02", 64, 98, 42, "OFFLINE_WASM")'
+  );
+  assert.equal(insertRes.error, undefined);
+  assert.equal(insertRes.rowCount, 1);
+  assert.equal(insertRes.rows[0].chapter_id, 'Chapter 2');
+  assert.equal(insertRes.rows[0].chassis, 'wizard');
+});
+
+test('Regression: ECC Vault rejects non-hex corrupted parity mirrors and aborts restore on dual-surface corruption', () => {
+  const payload = JSON.stringify({ test: 'dual-surface-integrity', seq: 42 });
+  const frame = encodePayloadWithEcc(payload);
+  const dualCorrupted = {
+    ...frame,
+    primaryPayload: 'CORRUPTED_PRIMARY_DATA',
+    parityMirrorBase64: 'ZZZZ!!!!NOTHEX!!!!',
+  };
+  const report = verifyAndCorrectEccFrame(dualCorrupted, 'SLOT-DUAL', 'Dual Corrupt');
+  assert.equal(report.status, 'CORRUPTED_UNRECOVERABLE');
+  assert.equal(report.restoredPayload, null);
+
+  const slot = saveDataToEccSlot({
+    label: 'Temporary Dual-Corrupt Test Slot',
+    category: 'CUSTOM_DATASET',
+    payload,
+  });
+  slot.frame.primaryPayload = 'DESTROYED_PRIMARY';
+  slot.frame.parityMirrorBase64 = 'ZZZZXXXXYYYYWWWW';
+  const restoreAttempt = restoreSqlDatabaseFromSlot(slot.slotId);
+  assert.equal(restoreAttempt.restored, false);
+  assert.equal(restoreAttempt.report?.status, 'CORRUPTED_UNRECOVERABLE');
+  deleteEccSaveSlot(slot.slotId);
 });
 
 

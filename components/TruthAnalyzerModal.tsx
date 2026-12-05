@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   CHAPTER_SCENES,
   type ExpressionId,
@@ -82,6 +82,18 @@ export default function TruthAnalyzerModal({
     { forecast: 0.08, outcome: 0 },
   ]);
   const [uafDownloaded, setUafDownloaded] = useState(false);
+  const requestSeqRef = useRef(0);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const isOpenRef = useRef(isOpen);
+
+  useEffect(() => {
+    isOpenRef.current = isOpen;
+    if (!isOpen) {
+      requestSeqRef.current += 1;
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
+    }
+  }, [isOpen]);
 
   // Live Epistemic Register Classification
   const epistemicTag = useMemo(() => classifyEpistemicRegister(claimText), [claimText]);
@@ -101,12 +113,19 @@ export default function TruthAnalyzerModal({
       setClaimText(defaultClaim);
       setErrorMsg(null);
       setResult(null);
+      setLoading(false);
       setUafDownloaded(false);
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         setOfflineKernelMode(true);
       }
     });
   }, [isOpen, chapterIndex, initialClaimIndex, initialClaimText, chapter]);
+
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, []);
 
   if (!isOpen) return null;
 
@@ -186,11 +205,22 @@ export default function TruthAnalyzerModal({
 
   const handleAnalyze = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
+
     const trimmed = claimText.trim();
     if (!trimmed) {
       setErrorMsg('Required: Enter or select a claim statement for AXIOM-7 to cross-reference.');
       return;
     }
+    if (trimmed.length > 2000) {
+      setErrorMsg('Claim statement exceeds the 2000-character limit. Please shorten your input.');
+      return;
+    }
+
+    const reqId = ++requestSeqRef.current;
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
 
     setErrorMsg(null);
     setUafDownloaded(false);
@@ -201,6 +231,7 @@ export default function TruthAnalyzerModal({
 
     if (offlineKernelMode || isBrowserOffline) {
       const verified = runOfflineRustWasmVerification(trimmed);
+      if (!isOpenRef.current || requestSeqRef.current !== reqId) return;
       setResult(verified);
       soundSynth.playTruthVerified(verified.verdict === 'TRUE');
       onSetExpression(verified.recommendedExpression);
@@ -225,11 +256,28 @@ export default function TruthAnalyzerModal({
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ claim: trimmed, chapterIndex, collabMode }),
+          signal: controller.signal,
         });
         if (res.ok) {
           verified = (await res.json()) as TruthVerificationResult;
+        } else if (res.status === 400) {
+          let serverErr = 'Invalid claim input.';
+          try {
+            const errJson = (await res.json()) as { error?: string };
+            if (typeof errJson.error === 'string' && errJson.error.trim()) {
+              serverErr = errJson.error.trim();
+            }
+          } catch {
+            // Keep default message
+          }
+          if (!isOpenRef.current || requestSeqRef.current !== reqId) return;
+          setErrorMsg(serverErr);
+          setLoading(false);
+          return;
         }
       }
+
+      if (!isOpenRef.current || requestSeqRef.current !== reqId) return;
 
       if (!verified) {
         // Seamless offline fallback to Rust/WASM + SQL Truth Engine
@@ -261,7 +309,14 @@ export default function TruthAnalyzerModal({
       soundSynth.playTruthVerified(verified.verdict === 'TRUE');
       onSetExpression(verified.recommendedExpression);
       onVerifiedSuccess(verified);
-    } catch {
+    } catch (err) {
+      if (
+        (err instanceof DOMException && err.name === 'AbortError') ||
+        !isOpenRef.current ||
+        requestSeqRef.current !== reqId
+      ) {
+        return;
+      }
       // Automatic offline fallback if network request fails
       const verified = runOfflineRustWasmVerification(trimmed);
       setResult(verified);
@@ -269,7 +324,9 @@ export default function TruthAnalyzerModal({
       onSetExpression(verified.recommendedExpression);
       onVerifiedSuccess(verified);
     } finally {
-      setLoading(false);
+      if (isOpenRef.current && requestSeqRef.current === reqId) {
+        setLoading(false);
+      }
     }
   };
 
@@ -453,6 +510,7 @@ export default function TruthAnalyzerModal({
               <textarea
                 id="truth-claim-input"
                 rows={2}
+                maxLength={2000}
                 value={claimText}
                 onChange={(e) => {
                   setClaimText(e.target.value);

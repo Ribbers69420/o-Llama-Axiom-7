@@ -94,8 +94,8 @@ export default function AxiomResearchCommandModal({
   const [pDistStr, setPDistStr] = useState('0.40, 0.35, 0.15, 0.10');
   const [qDistStr, setQDistStr] = useState('0.38, 0.36, 0.16, 0.10');
   const ciiResult = useMemo(() => {
-    const p = pDistStr.split(',').map((s) => parseFloat(s.trim()) || 0);
-    const q = qDistStr.split(',').map((s) => parseFloat(s.trim()) || 0);
+    const p = pDistStr.split(',').map((s) => Math.max(0, parseFloat(s.trim()) || 0));
+    const q = qDistStr.split(',').map((s) => Math.max(0, parseFloat(s.trim()) || 0));
     return computeUltraTacoCII(p, q);
   }, [pDistStr, qDistStr]);
 
@@ -103,20 +103,34 @@ export default function AxiomResearchCommandModal({
   const [uafProfile, setUafProfile] = useState<'llm_ingest' | 'full_codex' | 'public_readme'>('full_codex');
   const [exportedJson, setExportedJson] = useState<string | null>(null);
   const [copiedNotification, setCopiedNotification] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   // Sync native <dialog> element visibility & deep-link target tab
   useEffect(() => {
     const dlg = dialogRef.current;
     if (!dlg) return;
     if (isOpen) {
-      queueMicrotask(() => setActiveTab(initialTab));
+      queueMicrotask(() => {
+        setActiveTab(initialTab);
+        setSearchQuery('');
+      });
       if (!dlg.open) {
-        dlg.showModal();
+        try {
+          dlg.showModal();
+        } catch {
+          // Ignore InvalidStateError if dialog is already open
+        }
       }
-    } else {
-      if (dlg.open) {
-        dlg.close();
-      }
+    } else if (dlg.open) {
+      dlg.close();
     }
   }, [isOpen, initialTab]);
 
@@ -291,7 +305,11 @@ export default function AxiomResearchCommandModal({
         .writeText(exportedJson)
         .then(() => {
           setCopiedNotification(true);
-          setTimeout(() => setCopiedNotification(false), 2000);
+          if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+          copyTimerRef.current = setTimeout(() => {
+            setCopiedNotification(false);
+            copyTimerRef.current = null;
+          }, 2000);
         })
         .catch(() => {
           // Ignore clipboard permission errors in sandboxed iframes

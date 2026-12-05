@@ -12,8 +12,41 @@ const ALLOWED_VAULT_FILES = new Set([
     'ecc-audit.json',
     'desktop-prefs.json',
 ]);
+const ALLOWED_WINDOW_ACTIONS = new Set([
+    'minimize',
+    'maximize',
+    'close',
+    'toggle-fullscreen',
+]);
 const bridge = {
     getInfo: () => electron_1.ipcRenderer.invoke('axiom:get-info'),
+    getWindowState: () => electron_1.ipcRenderer.invoke('axiom:window-get-state'),
+    updateWindowState: (patch) => electron_1.ipcRenderer.invoke('axiom:window-update-state', {
+        ...(typeof patch?.borderless === 'boolean' ? { borderless: patch.borderless } : {}),
+        ...(typeof patch?.transparent === 'boolean' ? { transparent: patch.transparent } : {}),
+        ...(typeof patch?.opacity === 'number' && Number.isFinite(patch.opacity)
+            ? { opacity: patch.opacity }
+            : {}),
+        ...(typeof patch?.alwaysOnTop === 'boolean' ? { alwaysOnTop: patch.alwaysOnTop } : {}),
+        ...(typeof patch?.fullscreen === 'boolean' ? { fullscreen: patch.fullscreen } : {}),
+    }),
+    windowControl: (action) => {
+        if (!ALLOWED_WINDOW_ACTIONS.has(action)) {
+            return Promise.resolve(null);
+        }
+        return electron_1.ipcRenderer.invoke('axiom:window-control', action);
+    },
+    onWindowStateChange: (handler) => {
+        const listener = (_event, state) => {
+            if (state && typeof state.borderless === 'boolean') {
+                handler(state);
+            }
+        };
+        electron_1.ipcRenderer.on('axiom:window-state', listener);
+        return () => {
+            electron_1.ipcRenderer.removeListener('axiom:window-state', listener);
+        };
+    },
     verifyClaim: (req) => electron_1.ipcRenderer.invoke('axiom:verify-claim', {
         claim: typeof req?.claim === 'string' ? req.claim : '',
         chapterIndex: typeof req?.chapterIndex === 'number' ? req.chapterIndex : 0,

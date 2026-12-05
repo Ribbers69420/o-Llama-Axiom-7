@@ -12,10 +12,15 @@ exports.parseAxiomDeepLink = parseAxiomDeepLink;
 exports.validateSmokeTestRelativePath = validateSmokeTestRelativePath;
 exports.computeTaskbarProgressState = computeTaskbarProgressState;
 exports.sanitizeExportFilename = sanitizeExportFilename;
+exports.clampWindowOpacity = clampWindowOpacity;
+exports.normalizeDesktopWindowState = normalizeDesktopWindowState;
 exports.normalizeDesktopPreferences = normalizeDesktopPreferences;
 exports.getDesktopApi = getDesktopApi;
 exports.isElectronDesktop = isElectronDesktop;
 exports.desktopGetInfo = desktopGetInfo;
+exports.desktopGetWindowState = desktopGetWindowState;
+exports.desktopUpdateWindowState = desktopUpdateWindowState;
+exports.desktopWindowControl = desktopWindowControl;
 exports.desktopVerifyClaim = desktopVerifyClaim;
 exports.desktopSaveFile = desktopSaveFile;
 exports.desktopReadVaultFile = desktopReadVaultFile;
@@ -209,6 +214,23 @@ function sanitizeExportFilename(name, fallback = 'axiom7-export.dat') {
         .slice(0, 120);
     return cleaned || fallback;
 }
+function clampWindowOpacity(raw) {
+    const num = typeof raw === 'number' ? raw : Number(raw);
+    if (!Number.isFinite(num))
+        return 1;
+    return Number(Math.max(0.45, Math.min(1, num)).toFixed(2));
+}
+function normalizeDesktopWindowState(raw) {
+    const rec = raw && typeof raw === 'object' ? raw : {};
+    return {
+        borderless: typeof rec.borderless === 'boolean' ? rec.borderless : true,
+        transparent: typeof rec.transparent === 'boolean' ? rec.transparent : false,
+        opacity: clampWindowOpacity(rec.opacity),
+        alwaysOnTop: typeof rec.alwaysOnTop === 'boolean' ? rec.alwaysOnTop : false,
+        maximized: typeof rec.maximized === 'boolean' ? rec.maximized : false,
+        fullscreen: typeof rec.fullscreen === 'boolean' ? rec.fullscreen : false,
+    };
+}
 function normalizeDesktopPreferences(raw) {
     const rec = raw && typeof raw === 'object' ? raw : {};
     return {
@@ -216,6 +238,10 @@ function normalizeDesktopPreferences(raw) {
         minimizeToTray: typeof rec.minimizeToTray === 'boolean' ? rec.minimizeToTray : true,
         petAlwaysOnTop: typeof rec.petAlwaysOnTop === 'boolean' ? rec.petAlwaysOnTop : true,
         muted: typeof rec.muted === 'boolean' ? rec.muted : false,
+        borderless: typeof rec.borderless === 'boolean' ? rec.borderless : true,
+        transparent: typeof rec.transparent === 'boolean' ? rec.transparent : false,
+        opacity: clampWindowOpacity(rec.opacity),
+        alwaysOnTop: typeof rec.alwaysOnTop === 'boolean' ? rec.alwaysOnTop : false,
     };
 }
 // ============================================================================
@@ -235,6 +261,39 @@ async function desktopGetInfo() {
         return null;
     try {
         return await api.getInfo();
+    }
+    catch {
+        return null;
+    }
+}
+async function desktopGetWindowState() {
+    const api = getDesktopApi();
+    if (!api)
+        return null;
+    try {
+        return await api.getWindowState();
+    }
+    catch {
+        return null;
+    }
+}
+async function desktopUpdateWindowState(patch) {
+    const api = getDesktopApi();
+    if (!api)
+        return null;
+    try {
+        return await api.updateWindowState(patch);
+    }
+    catch {
+        return null;
+    }
+}
+async function desktopWindowControl(action) {
+    const api = getDesktopApi();
+    if (!api)
+        return null;
+    try {
+        return await api.windowControl(action);
     }
     catch {
         return null;

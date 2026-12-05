@@ -38,7 +38,7 @@ const PILLAR_COLORS: Record<PillarName, string> = {
   REALITY: '#FFD600',
 };
 
-export default function AxiomTacticalRadar({
+const AxiomTacticalRadar = React.memo(function AxiomTacticalRadar({
   playerX = 0,
   playerZ = 0,
   playerAngle = 0,
@@ -275,4 +275,6 @@ export default function AxiomTacticalRadar({
       )}
     </div>
   );
-}
+});
+
+export default AxiomTacticalRadar;

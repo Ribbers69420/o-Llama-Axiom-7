@@ -4,12 +4,10 @@ const isDesktopExport = process.env.AXIOM_DESKTOP_BUILD === '1';
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
-  eslint: {
-    ignoreDuringBuilds: true,
-  },
   typescript: {
     ignoreBuildErrors: false,
   },
+  turbopack: {},
   images: {
     unoptimized: isDesktopExport,
     remotePatterns: [
@@ -21,6 +19,7 @@ const nextConfig: NextConfig = {
       },
     ],
   },
+  distDir: isDesktopExport ? '.next-desktop' : '.next',
   output: isDesktopExport ? 'export' : 'standalone',
   trailingSlash: isDesktopExport,
   transpilePackages: ['motion'],

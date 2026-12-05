@@ -31,7 +31,26 @@ export interface DesktopPreferences {
   minimizeToTray: boolean;
   petAlwaysOnTop: boolean;
   muted: boolean;
+  borderless: boolean;
+  transparent: boolean;
+  opacity: number;
+  alwaysOnTop: boolean;
 }
+
+export interface DesktopWindowState {
+  borderless: boolean;
+  transparent: boolean;
+  opacity: number;
+  alwaysOnTop: boolean;
+  maximized: boolean;
+  fullscreen: boolean;
+}
+
+export type DesktopWindowControlAction =
+  | 'minimize'
+  | 'maximize'
+  | 'close'
+  | 'toggle-fullscreen';
 
 export interface DesktopRuntimeInfo {
   isDesktop: boolean;
@@ -78,6 +97,10 @@ export interface DesktopVerifyClaimRequest {
 
 export interface AxiomDesktopBridge {
   getInfo: () => Promise<DesktopRuntimeInfo>;
+  getWindowState: () => Promise<DesktopWindowState>;
+  updateWindowState: (patch: Partial<DesktopWindowState>) => Promise<DesktopWindowState>;
+  windowControl: (action: DesktopWindowControlAction) => Promise<DesktopWindowState | null>;
+  onWindowStateChange: (handler: (state: DesktopWindowState) => void) => () => void;
   verifyClaim: (req: DesktopVerifyClaimRequest) => Promise<TruthVerificationResult>;
   saveFile: (req: DesktopSaveFileRequest) => Promise<DesktopSaveFileResult>;
   readVaultFile: (filename: DesktopVaultFilename) => Promise<string | null>;
@@ -322,6 +345,24 @@ export function sanitizeExportFilename(name: string, fallback = 'axiom7-export.d
   return cleaned || fallback;
 }
 
+export function clampWindowOpacity(raw: unknown): number {
+  const num = typeof raw === 'number' ? raw : Number(raw);
+  if (!Number.isFinite(num)) return 1;
+  return Number(Math.max(0.45, Math.min(1, num)).toFixed(2));
+}
+
+export function normalizeDesktopWindowState(raw: unknown): DesktopWindowState {
+  const rec = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  return {
+    borderless: typeof rec.borderless === 'boolean' ? rec.borderless : true,
+    transparent: typeof rec.transparent === 'boolean' ? rec.transparent : false,
+    opacity: clampWindowOpacity(rec.opacity),
+    alwaysOnTop: typeof rec.alwaysOnTop === 'boolean' ? rec.alwaysOnTop : false,
+    maximized: typeof rec.maximized === 'boolean' ? rec.maximized : false,
+    fullscreen: typeof rec.fullscreen === 'boolean' ? rec.fullscreen : false,
+  };
+}
+
 export function normalizeDesktopPreferences(raw: unknown): DesktopPreferences {
   const rec = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   return {
@@ -329,6 +370,10 @@ export function normalizeDesktopPreferences(raw: unknown): DesktopPreferences {
     minimizeToTray: typeof rec.minimizeToTray === 'boolean' ? rec.minimizeToTray : true,
     petAlwaysOnTop: typeof rec.petAlwaysOnTop === 'boolean' ? rec.petAlwaysOnTop : true,
     muted: typeof rec.muted === 'boolean' ? rec.muted : false,
+    borderless: typeof rec.borderless === 'boolean' ? rec.borderless : true,
+    transparent: typeof rec.transparent === 'boolean' ? rec.transparent : false,
+    opacity: clampWindowOpacity(rec.opacity),
+    alwaysOnTop: typeof rec.alwaysOnTop === 'boolean' ? rec.alwaysOnTop : false,
   };
 }
 
@@ -350,6 +395,40 @@ export async function desktopGetInfo(): Promise<DesktopRuntimeInfo | null> {
   if (!api) return null;
   try {
     return await api.getInfo();
+  } catch {
+    return null;
+  }
+}
+
+export async function desktopGetWindowState(): Promise<DesktopWindowState | null> {
+  const api = getDesktopApi();
+  if (!api) return null;
+  try {
+    return await api.getWindowState();
+  } catch {
+    return null;
+  }
+}
+
+export async function desktopUpdateWindowState(
+  patch: Partial<DesktopWindowState>
+): Promise<DesktopWindowState | null> {
+  const api = getDesktopApi();
+  if (!api) return null;
+  try {
+    return await api.updateWindowState(patch);
+  } catch {
+    return null;
+  }
+}
+
+export async function desktopWindowControl(
+  action: DesktopWindowControlAction
+): Promise<DesktopWindowState | null> {
+  const api = getDesktopApi();
+  if (!api) return null;
+  try {
+    return await api.windowControl(action);
   } catch {
     return null;
   }

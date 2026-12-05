@@ -57,6 +57,7 @@ let lastPetSync = {
     lang: 'da',
     celebrating: false,
 };
+let windowState = (0, desktop_bridge_ts_1.normalizeDesktopWindowState)({});
 // Smoke-test harness state
 const smokeTestArg = process.argv.find((arg) => arg.startsWith('--smoke-test='));
 const smokeTestRawPath = smokeTestArg ? smokeTestArg.slice('--smoke-test='.length).trim() : null;
@@ -263,29 +264,113 @@ async function dispatchUiActionToMain(action) {
     }
     mainWindow.webContents.send('axiom:ui-action', payload);
 }
+function loadPersistedWindowState() {
+    try {
+        const vault = resolveVaultStorage();
+        const prefsPath = node_path_1.default.join(vault.dir, 'desktop-prefs.json');
+        if (node_fs_1.default.existsSync(prefsPath)) {
+            const parsed = JSON.parse(node_fs_1.default.readFileSync(prefsPath, 'utf8'));
+            const prefs = (0, desktop_bridge_ts_1.normalizeDesktopPreferences)(parsed);
+            return (0, desktop_bridge_ts_1.normalizeDesktopWindowState)({
+                borderless: prefs.borderless,
+                transparent: prefs.transparent,
+                opacity: prefs.opacity,
+                alwaysOnTop: prefs.alwaysOnTop,
+                maximized: false,
+                fullscreen: false,
+            });
+        }
+    }
+    catch {
+        // Fall back to defaults
+    }
+    return (0, desktop_bridge_ts_1.normalizeDesktopWindowState)({});
+}
+async function persistWindowPrefs(state) {
+    try {
+        const vault = resolveVaultStorage();
+        const prefsPath = node_path_1.default.join(vault.dir, 'desktop-prefs.json');
+        let existing = {};
+        try {
+            if (node_fs_1.default.existsSync(prefsPath)) {
+                existing = JSON.parse(await node_fs_1.default.promises.readFile(prefsPath, 'utf8'));
+            }
+        }
+        catch {
+            existing = {};
+        }
+        const nextPrefs = (0, desktop_bridge_ts_1.normalizeDesktopPreferences)({
+            ...existing,
+            borderless: state.borderless,
+            transparent: state.transparent,
+            opacity: state.opacity,
+            alwaysOnTop: state.alwaysOnTop,
+        });
+        await atomicWriteFile(prefsPath, JSON.stringify(nextPrefs, null, 2));
+    }
+    catch {
+        // Non-fatal persistence error
+    }
+}
+function broadcastWindowState() {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+        windowState = {
+            ...windowState,
+            maximized: mainWindow.isMaximized(),
+            fullscreen: mainWindow.isFullScreen(),
+        };
+        mainWindow.webContents.send('axiom:window-state', windowState);
+    }
+}
+function applyWindowStatePatch(patch) {
+    const next = {
+        ...windowState,
+        ...(typeof patch.borderless === 'boolean' ? { borderless: patch.borderless } : {}),
+        ...(typeof patch.transparent === 'boolean' ? { transparent: patch.transparent } : {}),
+        ...(typeof patch.opacity === 'number' && Number.isFinite(patch.opacity)
+            ? { opacity: (0, desktop_bridge_ts_1.clampWindowOpacity)(patch.opacity) }
+            : {}),
+        ...(typeof patch.alwaysOnTop === 'boolean' ? { alwaysOnTop: patch.alwaysOnTop } : {}),
+        ...(typeof patch.fullscreen === 'boolean' ? { fullscreen: patch.fullscreen } : {}),
+    };
+    if (mainWindow && !mainWindow.isDestroyed()) {
+        try {
+            mainWindow.setOpacity(next.opacity);
+        }
+        catch {
+            // Some X11 compositors omit setOpacity
+        }
+        mainWindow.setAlwaysOnTop(next.alwaysOnTop, next.alwaysOnTop ? 'floating' : 'normal');
+        if (typeof patch.fullscreen === 'boolean' && mainWindow.isFullScreen() !== patch.fullscreen) {
+            mainWindow.setFullScreen(patch.fullscreen);
+        }
+        next.maximized = mainWindow.isMaximized();
+        next.fullscreen = mainWindow.isFullScreen();
+    }
+    windowState = next;
+    void persistWindowPrefs(windowState);
+    broadcastWindowState();
+    return windowState;
+}
 function createMainWindow() {
     const iconPath = getIconPath();
-    const isWin = process.platform === 'win32';
     const startHiddenForSmoke = Boolean(smokeTestRawPath);
+    windowState = loadPersistedWindowState();
     const win = new electron_1.BrowserWindow({
         width: 1440,
         height: 900,
         minWidth: 1024,
         minHeight: 680,
         show: !startHiddenForSmoke,
-        backgroundColor: '#050510',
+        // Native Windows 11 Borderless + Alpha Transparency ready shell
+        frame: false,
+        transparent: true,
+        backgroundColor: '#00000000',
+        hasShadow: true,
+        resizable: true,
         title: 'AXIOM-7: Guardian of Truth | PIXELVERSE-9',
         icon: node_fs_1.default.existsSync(iconPath) ? iconPath : undefined,
         autoHideMenuBar: true,
-        ...(isWin
-            ? {
-                titleBarOverlay: {
-                    color: '#050510',
-                    symbolColor: '#22d3ee',
-                    height: 32,
-                },
-            }
-            : {}),
         webPreferences: {
             preload: node_path_1.default.join(__dirname, 'preload.js'),
             contextIsolation: true,
@@ -297,6 +382,19 @@ function createMainWindow() {
         },
     });
     attachNavigationGuards(win);
+    try {
+        win.setOpacity(windowState.opacity);
+    }
+    catch {
+        // Ignore on platforms without opacity support
+    }
+    if (windowState.alwaysOnTop) {
+        win.setAlwaysOnTop(true, 'floating');
+    }
+    win.on('maximize', () => broadcastWindowState());
+    win.on('unmaximize', () => broadcastWindowState());
+    win.on('enter-full-screen', () => broadcastWindowState());
+    win.on('leave-full-screen', () => broadcastWindowState());
     win.on('close', (event) => {
         if (!isQuitting && !smokeTestRawPath && tray) {
             event.preventDefault();
@@ -307,10 +405,11 @@ function createMainWindow() {
         mainWindow = null;
     });
     win.webContents.on('did-finish-load', () => {
+        broadcastWindowState();
         if (pendingDeepLinkAction) {
             const queued = pendingDeepLinkAction;
             pendingDeepLinkAction = null;
-            dispatchUiActionToMain(queued);
+            void dispatchUiActionToMain(queued);
         }
     });
     const entryUrl = DEV_SERVER_URL ? `${DEV_SERVER_URL.replace(/\/+$/, '')}/` : 'axiom://app/';
@@ -459,7 +558,20 @@ function createSystemTray() {
             },
             {
                 label: 'Quantum Taco Codex (QTF v6.0)',
-                click: () => dispatchUiActionToMain({ type: 'OPEN_QTF_CODEX' }),
+                click: () => void dispatchUiActionToMain({ type: 'OPEN_QTF_CODEX' }),
+            },
+            { type: 'separator' },
+            {
+                label: 'Skift Gennemsigtigt Vindue (Transparent)',
+                click: () => applyWindowStatePatch({ transparent: !windowState.transparent }),
+            },
+            {
+                label: 'Borderless Fuldskærm (F11)',
+                click: () => applyWindowStatePatch({ fullscreen: !windowState.fullscreen }),
+            },
+            {
+                label: 'Fastgør Øverst (Always on Top)',
+                click: () => applyWindowStatePatch({ alwaysOnTop: !windowState.alwaysOnTop }),
             },
             { type: 'separator' },
             {
@@ -650,6 +762,49 @@ function registerIpcHandlers() {
         geminiAvailable: hasConfiguredGeminiKey(),
         protocol: 'axiom://app',
     }));
+    electron_1.ipcMain.handle('axiom:window-get-state', () => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+            windowState = {
+                ...windowState,
+                maximized: mainWindow.isMaximized(),
+                fullscreen: mainWindow.isFullScreen(),
+            };
+        }
+        return windowState;
+    });
+    electron_1.ipcMain.handle('axiom:window-update-state', (_event, patch) => {
+        return applyWindowStatePatch(patch || {});
+    });
+    electron_1.ipcMain.handle('axiom:window-control', (_event, action) => {
+        if (!mainWindow || mainWindow.isDestroyed())
+            return null;
+        if (action === 'minimize') {
+            mainWindow.minimize();
+        }
+        else if (action === 'maximize') {
+            if (mainWindow.isFullScreen()) {
+                mainWindow.setFullScreen(false);
+            }
+            else if (mainWindow.isMaximized()) {
+                mainWindow.unmaximize();
+            }
+            else {
+                mainWindow.maximize();
+            }
+        }
+        else if (action === 'toggle-fullscreen') {
+            mainWindow.setFullScreen(!mainWindow.isFullScreen());
+        }
+        else if (action === 'close') {
+            mainWindow.close();
+            return null;
+        }
+        else {
+            return null;
+        }
+        broadcastWindowState();
+        return windowState;
+    });
     electron_1.ipcMain.handle('axiom:verify-claim', async (_event, req) => {
         return verifyClaimInMainProcess(req);
     });

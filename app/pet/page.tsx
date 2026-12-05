@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { Pin, PinOff, RefreshCw, X } from 'lucide-react';
 import { drawOLlamaPixelCell } from '@/components/OLlamaPixelCanvas';
 import { getDesktopApi } from '@/lib/desktop-bridge';
@@ -19,6 +20,7 @@ const EXPRESSION_TO_ANIM: Record<ExpressionId, OLlamaAnimationId> = {
 };
 
 export default function OLlamaDesktopPetPage() {
+  const router = useRouter();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [animIndex, setAnimIndex] = useState(0);
   const [lang, setLang] = useState<AppLanguage>('da');
@@ -103,8 +105,8 @@ export default function OLlamaDesktopPetPage() {
     const api = getDesktopApi();
     if (api) {
       api.closePetWindow();
-    } else if (typeof window !== 'undefined') {
-      window.location.href = '/';
+    } else {
+      router.push('/');
     }
   };
 

@@ -12,6 +12,8 @@ import type {
   DesktopUiAction,
   DesktopVaultFilename,
   DesktopVerifyClaimRequest,
+  DesktopWindowControlAction,
+  DesktopWindowState,
   TaskbarProgressState,
 } from '../lib/desktop-bridge.ts';
 
@@ -22,8 +24,47 @@ const ALLOWED_VAULT_FILES = new Set<DesktopVaultFilename>([
   'desktop-prefs.json',
 ]);
 
+const ALLOWED_WINDOW_ACTIONS = new Set<DesktopWindowControlAction>([
+  'minimize',
+  'maximize',
+  'close',
+  'toggle-fullscreen',
+]);
+
 const bridge: AxiomDesktopBridge = {
   getInfo: () => ipcRenderer.invoke('axiom:get-info'),
+
+  getWindowState: () => ipcRenderer.invoke('axiom:window-get-state'),
+
+  updateWindowState: (patch: Partial<DesktopWindowState>) =>
+    ipcRenderer.invoke('axiom:window-update-state', {
+      ...(typeof patch?.borderless === 'boolean' ? { borderless: patch.borderless } : {}),
+      ...(typeof patch?.transparent === 'boolean' ? { transparent: patch.transparent } : {}),
+      ...(typeof patch?.opacity === 'number' && Number.isFinite(patch.opacity)
+        ? { opacity: patch.opacity }
+        : {}),
+      ...(typeof patch?.alwaysOnTop === 'boolean' ? { alwaysOnTop: patch.alwaysOnTop } : {}),
+      ...(typeof patch?.fullscreen === 'boolean' ? { fullscreen: patch.fullscreen } : {}),
+    }),
+
+  windowControl: (action: DesktopWindowControlAction) => {
+    if (!ALLOWED_WINDOW_ACTIONS.has(action)) {
+      return Promise.resolve(null);
+    }
+    return ipcRenderer.invoke('axiom:window-control', action);
+  },
+
+  onWindowStateChange: (handler: (state: DesktopWindowState) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, state: DesktopWindowState) => {
+      if (state && typeof state.borderless === 'boolean') {
+        handler(state);
+      }
+    };
+    ipcRenderer.on('axiom:window-state', listener);
+    return () => {
+      ipcRenderer.removeListener('axiom:window-state', listener);
+    };
+  },
 
   verifyClaim: (req: DesktopVerifyClaimRequest) =>
     ipcRenderer.invoke('axiom:verify-claim', {
@@ -35,7 +76,8 @@ const bridge: AxiomDesktopBridge = {
 
   saveFile: (req: DesktopSaveFileRequest) =>
     ipcRenderer.invoke('axiom:save-file', {
-      defaultFilename: typeof req?.defaultFilename === 'string' ? req.defaultFilename : 'axiom7-export.json',
+      defaultFilename:
+        typeof req?.defaultFilename === 'string' ? req.defaultFilename : 'axiom7-export.json',
       mimeType: req?.mimeType === 'image/png' ? 'image/png' : 'application/json',
       content: typeof req?.content === 'string' ? req.content : '',
       encoding: req?.encoding === 'base64' ? 'base64' : 'utf8',

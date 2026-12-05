@@ -8,7 +8,7 @@ const __dirname = path.dirname(__filename);
 
 export default defineConfig([
   {
-    ignores: ["dist-electron/**", "out/**", "dist/**", ".next/**"],
+    ignores: ["dist-electron/**", "out/**", "dist/**", ".next/**", ".next-desktop/**"],
   },
   {
     extends: [...next],

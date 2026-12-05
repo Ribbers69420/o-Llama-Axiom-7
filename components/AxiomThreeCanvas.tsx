@@ -52,6 +52,7 @@ interface AxiomThreeCanvasProps {
   verifiedCelebrationCount: number;
   sessionResetCount?: number;
   sweepTriggerCount?: number;
+  transparentBackdrop?: boolean;
   onUpdateSnapshot: (snap: ActiveGameplaySnapshot) => void;
   onExpressionAutoChange: (expr: ExpressionId) => void;
   onChapterComplete: () => void;
@@ -106,6 +107,7 @@ export default function AxiomThreeCanvas({
   verifiedCelebrationCount,
   sessionResetCount = 0,
   sweepTriggerCount = 0,
+  transparentBackdrop = false,
   onUpdateSnapshot,
   onExpressionAutoChange,
   onChapterComplete,
@@ -126,6 +128,7 @@ export default function AxiomThreeCanvas({
     verifiedCelebrationCount,
     sessionResetCount,
     sweepTriggerCount,
+    transparentBackdrop,
     onUpdateSnapshot,
     onExpressionAutoChange,
     onChapterComplete,
@@ -145,6 +148,7 @@ export default function AxiomThreeCanvas({
       verifiedCelebrationCount,
       sessionResetCount,
       sweepTriggerCount,
+      transparentBackdrop,
       onUpdateSnapshot,
       onExpressionAutoChange,
       onChapterComplete,
@@ -162,6 +166,7 @@ export default function AxiomThreeCanvas({
     verifiedCelebrationCount,
     sessionResetCount,
     sweepTriggerCount,
+    transparentBackdrop,
     onUpdateSnapshot,
     onExpressionAutoChange,
     onChapterComplete,
@@ -191,6 +196,8 @@ export default function AxiomThreeCanvas({
     let isSoftwareGl = false;
     try {
       const attrs: WebGLContextAttributes = {
+        alpha: true,
+        premultipliedAlpha: true,
         antialias: true,
         powerPreference: 'high-performance',
         preserveDrawingBuffer: true,
@@ -232,6 +239,8 @@ export default function AxiomThreeCanvas({
         renderer = new THREE.WebGLRenderer({
           canvas: glCanvas,
           context: glContext,
+          alpha: true,
+          premultipliedAlpha: true,
           antialias: !isSoftwareGl,
           powerPreference: 'high-performance',
         });
@@ -738,7 +747,7 @@ export default function AxiomThreeCanvas({
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.75));
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -1695,12 +1704,48 @@ export default function AxiomThreeCanvas({
       return { group, telegraph };
     }
 
+    // Apply either opaque chapter sky or alpha-transparent holographic desktop backdrop
+    function applyBackdropMode(transparent: boolean, idx: number) {
+      const spec = CHAPTER_SCENES[idx] || CHAPTER_SCENES[0];
+      if (transparent) {
+        scene.background = null;
+        scene.fog = null;
+        renderer!.setClearColor(0x000000, 0);
+        floorMat.transparent = true;
+        floorMat.opacity = 0.42;
+        floorMat.needsUpdate = true;
+      } else {
+        scene.background = new THREE.Color(spec.skyColor);
+        scene.fog = new THREE.FogExp2(spec.fogColor, 0.016);
+        renderer!.setClearColor(spec.skyColor, 1);
+        floorMat.transparent = false;
+        floorMat.opacity = 1;
+        floorMat.needsUpdate = true;
+      }
+    }
+
+    // Recursively dispose geometries & materials when unloading chapter landmarks
+    function disposeObject3D(obj: THREE.Object3D) {
+      obj.traverse((node) => {
+        const mesh = node as THREE.Mesh;
+        if (mesh.geometry) {
+          mesh.geometry.dispose();
+        }
+        if (mesh.material) {
+          if (Array.isArray(mesh.material)) {
+            mesh.material.forEach((m) => m.dispose());
+          } else {
+            mesh.material.dispose();
+          }
+        }
+      });
+    }
+
     // Build Chapter Diorama Landmarks, Tomes, and Enemy Waves
     function loadChapterScene(idx: number) {
       const spec = CHAPTER_SCENES[idx] || CHAPTER_SCENES[0];
 
-      scene.background = new THREE.Color(spec.skyColor);
-      scene.fog = new THREE.FogExp2(spec.fogColor, 0.016);
+      applyBackdropMode(Boolean(propsRef.current.transparentBackdrop), idx);
       hemiLight.color.set(spec.hemiSkyColor);
       hemiLight.groundColor.set(spec.hemiGroundColor);
       keyLight.color.set(spec.keyLightColor);
@@ -1709,9 +1754,11 @@ export default function AxiomThreeCanvas({
 
       paintFloorTexture(spec.floorColor, spec.gridColor, idx === 0);
 
-      // Clear previous landmarks
+      // Clear & dispose previous landmarks cleanly to keep VRAM flat
       while (landmarkGroup.children.length > 0) {
-        landmarkGroup.remove(landmarkGroup.children[0]);
+        const child = landmarkGroup.children[0];
+        landmarkGroup.remove(child);
+        disposeObject3D(child);
       }
 
       // Create chapter-specific iconic 3D landmarks (Part 4 Scene Specs)
@@ -2194,8 +2241,19 @@ export default function AxiomThreeCanvas({
       }
     }
 
+    let lastTransparentBackdrop = Boolean(propsRef.current.transparentBackdrop);
+    let lastFaceDrawMs = -100;
+    let lastFaceExpr: ExpressionId = propsRef.current.expression;
+    let lastFaceChassis: ChassisType = propsRef.current.chassis;
+
     const animate = () => {
       if (isDisposed) return;
+
+      // Zero-CPU idle when minimized to Windows 11 System Tray or tab is hidden
+      if (typeof document !== 'undefined' && document.hidden) {
+        return;
+      }
+
       const now = performance.now();
       const rawDt = (now - lastTime) / 1000;
       lastTime = now;
@@ -2203,6 +2261,13 @@ export default function AxiomThreeCanvas({
       const elapsed = now / 1000;
 
       const currentProps = propsRef.current;
+
+      // Sync live alpha-transparent window backdrop toggle without recreating WebGLRenderer
+      const wantTransparent = Boolean(currentProps.transparentBackdrop);
+      if (wantTransparent !== lastTransparentBackdrop) {
+        lastTransparentBackdrop = wantTransparent;
+        applyBackdropMode(wantTransparent, currentProps.chapterIndex);
+      }
 
       // Detect chapter switch OR explicit session reset (Start / Restart / Try Again)
       if (
@@ -2388,13 +2453,22 @@ export default function AxiomThreeCanvas({
         dt
       );
 
-      // Update Face CanvasTexture
-      drawAxiomScreen(
-        currentProps.expression,
-        currentProps.chassis,
-        elapsed,
-        simState.celebrationTimer
-      );
+      // Update Face CanvasTexture (throttled to ~16 Hz or instant on expression/chassis switch)
+      if (
+        now - lastFaceDrawMs >= 62 ||
+        currentProps.expression !== lastFaceExpr ||
+        currentProps.chassis !== lastFaceChassis
+      ) {
+        lastFaceDrawMs = now;
+        lastFaceExpr = currentProps.expression;
+        lastFaceChassis = currentProps.chassis;
+        drawAxiomScreen(
+          currentProps.expression,
+          currentProps.chassis,
+          elapsed,
+          simState.celebrationTimer
+        );
+      }
 
       // Animate Instanced Starfield subtly
       for (let i = 0; i < STAR_COUNT; i++) {
@@ -2411,10 +2485,12 @@ export default function AxiomThreeCanvas({
       }
       starInstanced.instanceMatrix.needsUpdate = true;
 
-      // Update Pooled Burst Particles
+      // Update Pooled Burst Particles (skip VRAM upload when zero particles are active)
+      let anyParticleUpdated = false;
       for (let i = 0; i < PARTICLE_COUNT; i++) {
         const p = particles[i];
         if (p.active) {
+          anyParticleUpdated = true;
           p.life -= dt;
           if (p.life <= 0) {
             p.active = false;
@@ -2436,8 +2512,10 @@ export default function AxiomThreeCanvas({
           particleInstanced.setMatrixAt(i, _dummyObj.matrix);
         }
       }
-      particleInstanced.instanceMatrix.needsUpdate = true;
-      if (particleInstanced.instanceColor) particleInstanced.instanceColor.needsUpdate = true;
+      if (anyParticleUpdated) {
+        particleInstanced.instanceMatrix.needsUpdate = true;
+        if (particleInstanced.instanceColor) particleInstanced.instanceColor.needsUpdate = true;
+      }
 
       // ============================================================================
       // STATE-BASED CAMERA & SIMULATION STEP
@@ -2882,12 +2960,27 @@ export default function AxiomThreeCanvas({
       }
     };
 
+    const onVisibilityChange = () => {
+      if (!document.hidden && !isDisposed) {
+        lastTime = performance.now();
+        cancelAnimationFrame(animFrameId);
+        clearTimeout(softwareTimerId);
+        animFrameId = requestAnimationFrame(animate);
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibilityChange);
+    }
+
     animFrameId = requestAnimationFrame(animate);
 
     return () => {
       isDisposed = true;
       cancelAnimationFrame(animFrameId);
       clearTimeout(softwareTimerId);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+      }
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', clearInputs);

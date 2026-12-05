@@ -43,8 +43,8 @@ process.on('SIGTERM', () => {
 });
 
 try {
-  // Clean previous static output and stale dev .next artifacts before static export
-  const nextCacheDir = path.join(ROOT_DIR, '.next');
+  // Clean previous static output and isolated .next-desktop build directory
+  const nextCacheDir = path.join(ROOT_DIR, '.next-desktop');
   if (fs.existsSync(OUT_DIR)) {
     fs.rmSync(OUT_DIR, { recursive: true, force: true });
   }
@@ -82,6 +82,11 @@ try {
 
   if (result.status !== 0) {
     throw new Error(`Next.js static export failed with exit code ${result.status}`);
+  }
+
+  // Next.js writes static export into custom distDir (.next-desktop); promote atomically to out/
+  if (fs.existsSync(nextCacheDir) && !fs.existsSync(OUT_DIR)) {
+    fs.renameSync(nextCacheDir, OUT_DIR);
   }
 
   const mainHtml = path.join(OUT_DIR, 'index.html');

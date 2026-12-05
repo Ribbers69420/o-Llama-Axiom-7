@@ -186,17 +186,22 @@ export default function RustSqlD3Modal({
     );
   };
 
-  // Run initial SQL query, WASM benchmark & refresh ECC vault when modal opens
+  const sqlInputRef = useRef(sqlInput);
+  useEffect(() => {
+    sqlInputRef.current = sqlInput;
+  }, [sqlInput]);
+
+  // Run initial SQL query, WASM benchmark & refresh ECC vault only when modal opens
   useEffect(() => {
     if (!isOpen) return;
     queueMicrotask(() => {
       const db = getOfflineSqlDatabase();
       setTelemetryCount(db.telemetry_logs.length);
-      setSqlResult(executeOfflineSqlQuery(sqlInput));
+      setSqlResult(executeOfflineSqlQuery(sqlInputRef.current));
       setBenchResult(benchmarkRustWasmKernel(50000));
       refreshVaultState();
     });
-  }, [isOpen, sqlInput]);
+  }, [isOpen]);
 
   // Render D3.js Visualizations when in D3 Studio tab
   useEffect(() => {

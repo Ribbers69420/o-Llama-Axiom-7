@@ -533,7 +533,7 @@ export function executeOfflineSqlQuery(rawSql: string): SqlQueryResult {
       if (valuesMatch) {
         const rawVals = valuesMatch[1]
           .split(',')
-          .map((v) => v.trim().replace(/^'|'$/g, ''));
+          .map((v) => v.trim().replace(/^(['"])(.*)\1$/, '$2'));
         if (rawVals[0]) chapter_id = rawVals[0];
         if (rawVals[1]) chassis = rawVals[1];
         if (rawVals[2]) expression_code = rawVals[2];
@@ -631,6 +631,15 @@ export function executeOfflineSqlQuery(rawSql: string): SqlQueryResult {
       ...(r as unknown as Record<string, string | number>),
     }));
 
+    const resolveRowKey = (
+      row: Record<string, string | number>,
+      colName: string
+    ): string | undefined => {
+      if (colName in row) return colName;
+      const lower = colName.toLowerCase();
+      return Object.keys(row).find((k) => k.toLowerCase() === lower);
+    };
+
     // Apply WHERE filter (supports single or AND-joined predicates, != / <>, negative numbers, LIKE)
     if (whereClause) {
       const predicates = whereClause
@@ -665,7 +674,9 @@ export function executeOfflineSqlQuery(rawSql: string): SqlQueryResult {
             : Number(valRaw);
 
         workingRows = workingRows.filter((row) => {
-          const cell = row[col];
+          const actualKey = resolveRowKey(row, col);
+          if (!actualKey) return false;
+          const cell = row[actualKey];
           if (cell === undefined) return false;
           const upperOp = op.toUpperCase();
           if (upperOp === '=')
@@ -690,8 +701,10 @@ export function executeOfflineSqlQuery(rawSql: string): SqlQueryResult {
       if (!orderByCol) return rows;
       const dir = (orderDirRaw || 'ASC').toUpperCase() === 'DESC' ? -1 : 1;
       return rows.sort((a, b) => {
-        const va = a[orderByCol];
-        const vb = b[orderByCol];
+        const ka = resolveRowKey(a, orderByCol);
+        const kb = resolveRowKey(b, orderByCol);
+        const va = ka ? a[ka] : undefined;
+        const vb = kb ? b[kb] : undefined;
         if (typeof va === 'number' && typeof vb === 'number') {
           return (va - vb) * dir;
         }
@@ -704,7 +717,8 @@ export function executeOfflineSqlQuery(rawSql: string): SqlQueryResult {
       const groupCol = groupByClause.trim();
       const groups = new Map<string | number, Record<string, string | number>[]>();
       for (const r of workingRows) {
-        const key = r[groupCol] ?? 'NULL';
+        const actualGroupKey = resolveRowKey(r, groupCol);
+        const key = actualGroupKey ? r[actualGroupKey] ?? 'NULL' : 'NULL';
         const list = groups.get(key) ?? [];
         list.push(r);
         groups.set(key, list);
@@ -725,14 +739,16 @@ export function executeOfflineSqlQuery(rawSql: string): SqlQueryResult {
             outRow[alias] = groupRows.length;
           } else if (avgMatch) {
             const targetCol = avgMatch[1];
-            const alias = avgMatch[2] || `avg_${targetCol}`;
-            const sum = groupRows.reduce(
-              (acc, cur) => acc + Number(cur[targetCol] || 0),
-              0
-            );
+            const alias = avgMatch[2] || `avg_${targetCol.toLowerCase()}`;
+            const sum = groupRows.reduce((acc, cur) => {
+              const actualCol = resolveRowKey(cur, targetCol);
+              return acc + Number((actualCol ? cur[actualCol] : 0) || 0);
+            }, 0);
             outRow[alias] = Number((sum / Math.max(1, groupRows.length)).toFixed(1));
           } else {
-            outRow[part] = groupKey;
+            const aliasMatch = part.match(/^([a-zA-Z0-9_]+)\s+AS\s+([a-zA-Z0-9_]+)$/i);
+            const outKey = aliasMatch ? aliasMatch[2] : part;
+            outRow[outKey] = groupKey;
           }
         }
         aggregatedRows.push(outRow);
@@ -745,9 +761,13 @@ export function executeOfflineSqlQuery(rawSql: string): SqlQueryResult {
         const requestedCols = selectClause.split(',').map((c) => c.trim());
         workingRows = workingRows.map((row) => {
           const projected: Record<string, string | number> = {};
-          for (const col of requestedCols) {
-            if (col in row) {
-              projected[col] = row[col];
+          for (const colExpr of requestedCols) {
+            const aliasMatch = colExpr.match(/^([a-zA-Z0-9_]+)\s+AS\s+([a-zA-Z0-9_]+)$/i);
+            const sourceCol = aliasMatch ? aliasMatch[1] : colExpr;
+            const outKey = aliasMatch ? aliasMatch[2] : sourceCol;
+            const actualKey = resolveRowKey(row, sourceCol);
+            if (actualKey) {
+              projected[aliasMatch ? outKey : actualKey] = row[actualKey];
             }
           }
           return projected;

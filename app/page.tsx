@@ -7,6 +7,7 @@ import MasterCodexModal from '@/components/MasterCodexModal';
 import OLlamaDesignBookModal from '@/components/OLlamaDesignBookModal';
 import RustSqlD3Modal from '@/components/RustSqlD3Modal';
 import PWAOfflineStatusBar from '@/components/PWAOfflineStatusBar';
+import DesktopWindowBar from '@/components/DesktopWindowBar';
 import AxiomResearchCommandModal, {
   type ResearchCommandTab,
 } from '@/components/AxiomResearchCommandModal';
@@ -34,15 +35,22 @@ import {
 } from '@/lib/ecc-storage-vault';
 import { getRustWasmKernel } from '@/lib/rust-wasm-kernel';
 import {
+  clampWindowOpacity,
   computeTaskbarProgressState,
+  desktopGetWindowState,
   desktopNotifySmokeReady,
   desktopSaveFile,
   desktopSyncPetState,
   desktopSyncTaskbarProgress,
   desktopTogglePetWindow,
+  desktopUpdateWindowState,
+  desktopWindowControl,
   getDesktopApi,
   isElectronDesktop,
+  normalizeDesktopWindowState,
   sanitizeExportFilename,
+  type DesktopWindowControlAction,
+  type DesktopWindowState,
 } from '@/lib/desktop-bridge';
 import { soundSynth } from '@/lib/audio-synth';
 import {
@@ -83,6 +91,10 @@ export default function AxiomGameShellPage() {
   const [clipboardClaimText, setClipboardClaimText] = useState<string | null>(null);
   const [petOverlayOpen, setPetOverlayOpen] = useState<boolean>(false);
   const [muted, setMuted] = useState<boolean>(false);
+  const [desktopMode, setDesktopMode] = useState<boolean>(false);
+  const [windowState, setWindowState] = useState<DesktopWindowState>(() =>
+    normalizeDesktopWindowState({})
+  );
 
   const [pulseTriggerCount, setPulseTriggerCount] = useState<number>(0);
   const [sweepTriggerCount, setSweepTriggerCount] = useState<number>(0);
@@ -135,15 +147,24 @@ export default function AxiomGameShellPage() {
     setPetOverlayOpen((prev) => !prev);
   }, []);
 
-  // Hydrate native %APPDATA% persistence, subscribe to Windows 11 OS actions, and emit --smoke-test readiness
+  // Hydrate native %APPDATA% persistence, window transparency/borderless state, and --smoke-test readiness
   useEffect(() => {
     const api = getDesktopApi();
     if (!api) return;
 
     let unsubscribed = false;
+    queueMicrotask(() => setDesktopMode(true));
+
     void (async () => {
-      await Promise.all([hydrateOfflineSqlFromDesktop(), hydrateEccVaultFromDesktop()]);
+      const [winState] = await Promise.all([
+        desktopGetWindowState(),
+        hydrateOfflineSqlFromDesktop(),
+        hydrateEccVaultFromDesktop(),
+      ]);
       if (unsubscribed) return;
+      if (winState) {
+        setWindowState(normalizeDesktopWindowState(winState));
+      }
       const kernel = getRustWasmKernel();
       const db = getOfflineSqlDatabase();
       desktopNotifySmokeReady({
@@ -168,11 +189,81 @@ export default function AxiomGameShellPage() {
       }
     });
 
+    const offWinState = api.onWindowStateChange((nextState) => {
+      setWindowState(normalizeDesktopWindowState(nextState));
+    });
+
     return () => {
       unsubscribed = true;
       offActions();
+      offWinState();
     };
   }, [handleTogglePet]);
+
+  // Sync root document background for native Windows 11 DWM alpha transparency
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (windowState.transparent) {
+      document.documentElement.style.background = 'transparent';
+      document.body.style.background = 'transparent';
+    } else {
+      document.documentElement.style.background = '#050510';
+      document.body.style.background = '#050510';
+    }
+  }, [windowState.transparent]);
+
+  // Keep browser fullscreen state synchronized when running on web
+  useEffect(() => {
+    if (typeof document === 'undefined' || isElectronDesktop()) return;
+    const onFsChange = () => {
+      setWindowState((prev) => ({
+        ...prev,
+        fullscreen: Boolean(document.fullscreenElement),
+      }));
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  const handleToggleTransparent = useCallback(() => {
+    const nextTransparent = !windowState.transparent;
+    setWindowState((prev) => ({ ...prev, transparent: nextTransparent }));
+    void desktopUpdateWindowState({ transparent: nextTransparent });
+  }, [windowState.transparent]);
+
+  const handleChangeOpacity = useCallback((rawOpacity: number) => {
+    const nextOpacity = clampWindowOpacity(rawOpacity);
+    setWindowState((prev) => ({ ...prev, opacity: nextOpacity }));
+    void desktopUpdateWindowState({ opacity: nextOpacity });
+  }, []);
+
+  const handleToggleAlwaysOnTop = useCallback(() => {
+    const nextPinned = !windowState.alwaysOnTop;
+    setWindowState((prev) => ({ ...prev, alwaysOnTop: nextPinned }));
+    void desktopUpdateWindowState({ alwaysOnTop: nextPinned });
+  }, [windowState.alwaysOnTop]);
+
+  const handleToggleBorderlessFullscreen = useCallback(() => {
+    if (isElectronDesktop()) {
+      void desktopWindowControl('toggle-fullscreen').then((next) => {
+        if (next) setWindowState(normalizeDesktopWindowState(next));
+      });
+      return;
+    }
+    if (typeof document !== 'undefined') {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.().catch(() => {});
+      } else {
+        document.exitFullscreen?.().catch(() => {});
+      }
+    }
+  }, []);
+
+  const handleWindowControl = useCallback((action: DesktopWindowControlAction) => {
+    void desktopWindowControl(action).then((next) => {
+      if (next) setWindowState(normalizeDesktopWindowState(next));
+    });
+  }, []);
 
   // Sync Windows 11 Taskbar progress bar with live campaign & chapter status
   useEffect(() => {
@@ -237,12 +328,10 @@ export default function AxiomGameShellPage() {
   }, []);
 
   const handleToggleMute = useCallback(() => {
-    setMuted((prev) => {
-      const next = !prev;
-      soundSynth.muted = next;
-      return next;
-    });
-  }, []);
+    const next = !muted;
+    soundSynth.muted = next;
+    setMuted(next);
+  }, [muted]);
 
   // Global keyboard shortcuts for Title Start, Chassis (1-3), Terminal (T/E), Design Book (B), Codex (C), Dock (H), Pause (Esc/P)
   useEffect(() => {
@@ -261,6 +350,7 @@ export default function AxiomGameShellPage() {
         }
         if (terminalOpen) {
           setTerminalOpen(false);
+          setClipboardClaimText(null);
           return;
         }
         if (designBookOpen) {
@@ -285,6 +375,12 @@ export default function AxiomGameShellPage() {
 
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      if (e.code === 'F11') {
+        e.preventDefault();
+        handleToggleBorderlessFullscreen();
+        return;
+      }
 
       // Global Windows 11 & Command Palette Shortcuts
       if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyK' || (e.shiftKey && e.code === 'KeyA'))) {
@@ -356,6 +452,7 @@ export default function AxiomGameShellPage() {
     handleSelectChassis,
     handleToggleMute,
     handleTogglePet,
+    handleToggleBorderlessFullscreen,
   ]);
 
   const currentChapter = CHAPTER_SCENES[chapterIndex] || CHAPTER_SCENES[0];
@@ -442,8 +539,28 @@ export default function AxiomGameShellPage() {
   return (
     <main
       suppressHydrationWarning
-      className="relative w-screen h-screen overflow-hidden select-none font-[family-name:var(--font-sans)]"
+      className={`relative w-screen h-screen overflow-hidden select-none font-[family-name:var(--font-sans)] ${
+        windowState.transparent
+          ? desktopMode
+            ? 'bg-transparent'
+            : 'axiom-grid-bg bg-[#030714]/45'
+          : 'bg-[#050510]'
+      }`}
+      data-transparent-window={windowState.transparent ? 'true' : 'false'}
+      data-borderless-window={windowState.borderless ? 'true' : 'false'}
     >
+      {/* 0. Borderless Window Bar (Drag Strip, Transparency, Opacity, Fullscreen & Win11 Controls) */}
+      <DesktopWindowBar
+        lang={lang}
+        isDesktop={desktopMode}
+        windowState={windowState}
+        onToggleTransparent={handleToggleTransparent}
+        onChangeOpacity={handleChangeOpacity}
+        onToggleBorderlessFullscreen={handleToggleBorderlessFullscreen}
+        onToggleAlwaysOnTop={handleToggleAlwaysOnTop}
+        onWindowControl={handleWindowControl}
+      />
+
       {/* 1. Isolated Full-Viewport 3D WebGL Scene */}
       <AxiomThreeCanvas
         status={status}
@@ -456,6 +573,7 @@ export default function AxiomGameShellPage() {
         verifiedCelebrationCount={verifiedCelebrationCount}
         sessionResetCount={sessionResetCount}
         sweepTriggerCount={sweepTriggerCount}
+        transparentBackdrop={windowState.transparent}
         onUpdateSnapshot={handleUpdateSnapshot}
         onExpressionAutoChange={setExpression}
         onChapterComplete={handleChapterComplete}
@@ -467,7 +585,7 @@ export default function AxiomGameShellPage() {
       {status === 'title' && (
         <section
           aria-label="Title Screen"
-          className="fixed inset-0 z-20 flex flex-col justify-between p-3 sm:p-8 pointer-events-none overflow-y-auto"
+          className="fixed inset-0 z-20 flex flex-col justify-between pt-11 sm:pt-12 px-3 pb-3 sm:px-8 sm:pb-8 pointer-events-none overflow-y-auto"
         >
           <div className="flex items-start justify-between gap-4">
             {/* Asymmetric Left Negative-Space Lockup */}
@@ -668,7 +786,7 @@ export default function AxiomGameShellPage() {
 
       {/* 3. PLAYING HUD (World-Matched, >=85% Unobstructed Viewport, Zero Backdrop-Blur) */}
       {status !== 'title' && (
-        <div className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-4 sm:p-5">
+        <div className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between pt-11 sm:pt-12 px-4 pb-4 sm:px-5 sm:pb-5">
           {/* Top Row: Top-Left Vitality/Score Cluster & Top-Right Utility/Chapter Cluster */}
           <div className="flex items-start justify-between gap-4">
             {/* Top-Left Cluster: Vitality Pips, Expression State, Score & Tactical 2D Mini-Radar */}

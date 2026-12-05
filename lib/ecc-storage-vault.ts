@@ -305,9 +305,11 @@ function decodeMirrorBase64(hexStr: string): string {
   const chars: string[] = new Array(len);
   let k = 0;
   for (let i = 0; i + 3 < hexStr.length; i += 4) {
-    const code = parseInt(hexStr.slice(i, i + 4), 16) ^ 0x5a;
-    if (!Number.isNaN(code)) {
-      chars[k++] = String.fromCharCode(code);
+    const chunk = hexStr.slice(i, i + 4);
+    if (!/^[0-9a-fA-F]{4}$/.test(chunk)) continue;
+    const parsed = parseInt(chunk, 16);
+    if (!Number.isNaN(parsed)) {
+      chars[k++] = String.fromCharCode(parsed ^ 0x5a);
     }
   }
   return chars.slice(0, k).join('');
@@ -861,6 +863,9 @@ export function saveDataToEccSlot(params: {
     message: `Saved ${formatByteSize(newSlot.byteSize)} across ${newSlot.blockCount} ECC blocks (CRC-32 ${newSlot.crc32Hex}).`,
     restoredPayload: newSlot.frame.primaryPayload,
   });
+  if (memoryAuditLog.length > 30) {
+    memoryAuditLog = memoryAuditLog.slice(0, 30);
+  }
 
   transmitInternalDataPacket({
     channel:
@@ -957,6 +962,9 @@ export function injectCorruptionIntoSlot(slotId: string): {
     message: `FAULT INJECTED: Bit-flip anomaly introduced in block(s) [${corruptedBlockIndices.join(', ')}]. CRC-32 drifted from ${slot.crc32Hex} to ${corruptedCrc32Hex}.`,
     restoredPayload: null,
   });
+  if (memoryAuditLog.length > 30) {
+    memoryAuditLog = memoryAuditLog.slice(0, 30);
+  }
 
   transmitInternalDataPacket({
     channel: 'SECTOR_DIAGNOSTIC',
@@ -1230,14 +1238,22 @@ export function restoreSqlDatabaseFromSlot(slotId: string): {
   }
 
   const report = verifyAndCorrectEccFrame(slot.frame, slot.slotId, slot.label);
-  if (report.restoredPayload) {
-    slot.frame.primaryPayload = report.restoredPayload;
-    if (report.status === 'REPAIRED') {
-      slot.lastScanStatus = 'REPAIRED';
-      slot.lastRepairCount += report.repairedBytesCount;
-    } else {
-      slot.lastScanStatus = 'HEALTHY';
-    }
+  if (report.status === 'CORRUPTED_UNRECOVERABLE' || report.restoredPayload === null) {
+    slot.lastScanStatus = 'CORRUPTED_UNRECOVERABLE';
+    persistVaultToLocalStorage();
+    return {
+      restored: false,
+      report,
+      rowCountSummary: 'Restore aborted: unrecoverable dual-surface ECC corruption detected.',
+    };
+  }
+
+  slot.frame.primaryPayload = report.restoredPayload;
+  if (report.status === 'REPAIRED') {
+    slot.lastScanStatus = 'REPAIRED';
+    slot.lastRepairCount += report.repairedBytesCount;
+  } else {
+    slot.lastScanStatus = 'HEALTHY';
   }
 
   try {

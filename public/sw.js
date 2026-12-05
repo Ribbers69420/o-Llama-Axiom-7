@@ -2,6 +2,7 @@
 const CACHE_NAME = 'axiom7-offline-v2.6.0-stable';
 const PRECACHE_URLS = [
   '/',
+  '/pet',
   '/manifest.webmanifest',
   '/icon.svg',
   '/pwa-192x192.png',
@@ -54,6 +55,14 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Never cache dynamic API routes or dev HMR streams
+  if (
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/_next/webpack-hmr')
+  ) {
+    return;
+  }
+
   // Network-first with cache fallback for navigations and Next.js bundles;
   // Cache-first for static icons, fonts, and manifest
   if (
@@ -88,14 +97,14 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       })
-      .catch(() => {
-        return caches.match(request).then((cached) => {
-          if (cached) return cached;
-          if (request.mode === 'navigate') {
-            return caches.match('/');
-          }
-          return new Response('Offline', { status: 503 });
-        });
+      .catch(async () => {
+        const cached = await caches.match(request);
+        if (cached) return cached;
+        if (request.mode === 'navigate') {
+          const fallbackRoot = await caches.match('/');
+          if (fallbackRoot) return fallbackRoot;
+        }
+        return new Response('Offline', { status: 503 });
       })
   );
 });
